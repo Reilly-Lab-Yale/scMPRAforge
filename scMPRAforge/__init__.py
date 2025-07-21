@@ -37,6 +37,9 @@ from .utils import *  # Imports everything public from utils.py
 
 __all__ = [name for name in dir() if not name.startswith("_")]  # Expose all non-private functions
 
+#over-ride for a function I want to expose for testing
+from .core import _tensorzinb_fit
+__all__.append("_tensorzinb_fit")
 
 __version__ = "-1"
 
