@@ -563,20 +563,28 @@ def _smart_matrix(data,split):
         #in case we want to use it for simulation
         model_type="simulation_only"
     
-    #now, pick the reference level
-    if "reference" in data[anti].values:
-        #if there is already a user-specificed reference level, let's just use that. 
-        reference="reference"
-    else:
-        #Otherwise, use the most frequent level as the reference
-        level_frequency=data[anti].value_counts()
-        level_frequency=level_frequency.sort_values(ascending=False)
-        reference=level_frequency.index[0]
-
     zi_formula="C(rep_id)-1"
-    nb_formula=f"umis_mpra_bc ~ C({anti}, contr.treatment(base='{reference}'))"
-    y, X=Formula(nb_formula).get_model_matrix(data,output='pandas')
-    Z=Formula(zi_formula).get_model_matrix(data,output='pandas')
+    if split=="cre_id":
+        reference="grand_mean"
+        nb_formula="umis_mpra_bc ~ C(cell_type, Sum)"
+
+        y, X = Formula(nb_formula).get_model_matrix(data)
+        Z=Formula(zi_formula).get_model_matrix(data,output='pandas')
+    elif split=="cell_type":
+        #now, pick the reference level
+        if "reference" in data[anti].values:
+            #if there is already a user-specificed reference level, let's just use that. 
+            reference="reference"
+        else:
+            #Otherwise, use the most frequent level as the reference
+            level_frequency=data[anti].value_counts()
+            level_frequency=level_frequency.sort_values(ascending=False)
+            reference=level_frequency.index[0]
+
+        nb_formula=f"umis_mpra_bc ~ C({anti}, contr.treatment(base='{reference}'))"
+        
+        y, X=Formula(nb_formula).get_model_matrix(data,output='pandas')
+        Z=Formula(zi_formula).get_model_matrix(data,output='pandas')
     return {
         'nb_regressors':X,
         'regressand':y,
@@ -865,7 +873,7 @@ class ortho:
                                                         split="cell_type")
         
         self.training_data=dat.copy()
-        self.annotate_models(client)
+        #self.annotate_models(client)
 
     def annotate_models(self,client):
         """
