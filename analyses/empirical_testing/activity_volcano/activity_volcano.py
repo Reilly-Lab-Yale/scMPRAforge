@@ -162,7 +162,7 @@ def volcano_by_significance(sub, title, path, cap, height_in=2.6):
     key fits inside the axes, where the cell-type key needed its own strip.
     """
     W, H = PANEL_WIDTH_IN, height_in
-    TOP, BOTTOM, LEFT, RIGHT = 0.34, 0.35, 0.52, 0.06
+    TOP, BOTTOM, LEFT, RIGHT = 0.22, 0.35, 0.52, 0.06    # one-line title
     INK = "#1a1a1a"
 
     y = sub["neg_log10_bh_p"]
@@ -188,8 +188,9 @@ def volcano_by_significance(sub, title, path, cap, height_in=2.6):
     ax.set_xlabel("log2(FC) vs neg. control", fontsize=AXIS_PT)
     ax.set_ylabel("-log10(BH p)", fontsize=AXIS_PT)
     ax.tick_params(labelsize=TICK_PT)
-    ax.set_title(f"{title}\n{int(sig.sum())}/{len(sub)} sig at BH<{ALPHA}",
-                 fontsize=TITLE_PT)
+    # Dataset name only; the counts belong in the text, where they are stated
+    # per CRE rather than per (CRE, cell type) pair.
+    ax.set_title(title, fontsize=TITLE_PT)
     # Upper right, below the ceiling row: activity volcanoes rise to the
     # right of zero, and the left of the plot holds the x = 0 rule.
     ax.legend(loc="upper right", bbox_to_anchor=(1.0, 0.9),

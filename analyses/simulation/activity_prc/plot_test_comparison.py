@@ -129,16 +129,65 @@ def panel(ax, a, metric):
     ax.tick_params(colors=MUTED, labelsize=7, length=0)
 
 
-# name -> (metrics, figsize in inches). The figsize is the width each is
-# included at in the manuscript, so its 7/8pt type prints at 7/8pt.
-#   test_comparison_box    both metrics, full text width (Extended Data)
-#   test_comparison_auprc  auPRC alone, beside one volcano in the Brief
+def facets(a, metric, figsize):
+    """One metric as one small panel per dataset, tests named down the shared
+    y axis, boxes gray and MWU in ink.
+
+    For a figure whose other panels already spend the paper's blue, vermillion
+    and green on other meanings: five more test hues cannot be told apart from
+    those (validated), so this names the tests instead of keying them by hue,
+    and needs no legend. The x axis is shared so the regimes stay comparable.
+    """
+    fig, axes = plt.subplots(1, len(DATASETS), figsize=figsize, sharex=True,
+                             sharey=True)
+    rows = {t: len(TEST_ORDER) - 1 - i for i, t in enumerate(TEST_ORDER)}  # MWU on top
+    for ax, (ds, lab) in zip(axes, DATASETS):
+        for test in TEST_ORDER:
+            sub = a[(a.test == test) & (a.dataset == ds)]
+            if sub.empty:
+                assert (ds, test) in EXCLUDED, f"no rows for ({ds}, {test})"
+                continue
+            c = INK if test == "mwu" else FACET_GRAY
+            ax.boxplot([sub[metric].values], positions=[rows[test]], orientation="horizontal",
+                       widths=0.6, patch_artist=True, showfliers=False, zorder=3,
+                       # white on the ink MWU box, where an ink median vanishes
+                       medianprops=dict(color="#ffffff" if test == "mwu" else INK, lw=1.1),
+                       whiskerprops=dict(color=c, lw=0.9),
+                       capprops=dict(color=c, lw=0.9),
+                       boxprops=dict(facecolor=c, edgecolor=c, lw=0.9))
+        ax.set_title(lab, fontsize=7, color=INK)
+        ax.grid(True, axis="x", color="#e6e6e6", lw=0.8, zorder=0)
+        ax.set_axisbelow(True)
+        for side in ("top", "right"):
+            ax.spines[side].set_visible(False)
+        for side in ("left", "bottom"):
+            ax.spines[side].set_color("#cccccc")
+        ax.tick_params(colors=MUTED, labelsize=7, length=0)
+    axes[0].set_yticks([rows[t] for t in TEST_ORDER])
+    axes[0].set_yticklabels([TEST_LABEL[t] for t in TEST_ORDER], fontsize=7)
+    axes[0].set_ylim(-0.6, len(TEST_ORDER) - 0.4)
+    # on the middle facet: fig.supxlabel leaves a gap under tight_layout
+    axes[len(axes) // 2].set_xlabel(f"au{metric[2:].upper()}", fontsize=8, color=INK)
+    return fig
+
+
+# name -> (metrics, figsize in inches, layout). The figsize is the width each
+# is included at in the manuscript, so its 7/8pt type prints at 7/8pt.
+#   test_comparison_box    both metrics, full text width, tests keyed by hue
+#                          (Extended Data)
+#   test_comparison_auprc  auPRC alone, one facet per dataset, tests named on
+#                          the axis, beside one volcano in the Brief
 #                          Communication's Fig. 2 (0.64 text width)
-FIGURES = {"test_comparison_box": (["auroc", "auprc"], (6.55, 2.6)),
-           "test_comparison_auprc": (["auprc"], (4.4, 2.6))}
+FIGURES = {"test_comparison_box": (["auroc", "auprc"], (6.55, 2.6), "hue"),
+           "test_comparison_auprc": (["auprc"], (4.4, 2.6), "facets")}
+FACET_GRAY = "#cdcdcd"   # light enough that the ink MWU box stands out at print size
 
 
-def draw(a, name, metrics, figsize):
+def draw(a, name, metrics, figsize, layout):
+    if layout == "facets":
+        assert len(metrics) == 1, "facets draws one metric"
+        save(facets(a, metrics[0], figsize), name, rect=(0, 0, 1, 1))
+        return
     fig, axes = plt.subplots(1, len(metrics), figsize=figsize, squeeze=False)
     for ax, metric in zip(axes[0], metrics):
         panel(ax, a, metric)
@@ -151,7 +200,11 @@ def draw(a, name, metrics, figsize):
                loc="lower center", ncol=len(TEST_ORDER), frameon=False, fontsize=7,
                bbox_to_anchor=(0.5, 0.0))
 
-    fig.tight_layout(rect=(0, 0.08, 1, 1))
+    save(fig, name, rect=(0, 0.08, 1, 1))
+
+
+def save(fig, name, rect):
+    fig.tight_layout(rect=rect)
     OUT.mkdir(parents=True, exist_ok=True)
     for ext in ("svg", "png"):
         fig.savefig(OUT / f"{name}.{ext}", dpi=200)
@@ -161,8 +214,8 @@ def draw(a, name, metrics, figsize):
 
 def main():
     a = load()
-    for name, (metrics, figsize) in FIGURES.items():
-        draw(a, name, metrics, figsize)
+    for name, (metrics, figsize, layout) in FIGURES.items():
+        draw(a, name, metrics, figsize, layout)
 
     for metric in ("auroc", "auprc"):
         print(f"\nmedian {metric} by dataset:")
