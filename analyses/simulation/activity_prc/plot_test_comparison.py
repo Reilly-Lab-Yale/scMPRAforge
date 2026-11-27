@@ -1,5 +1,6 @@
 #!/usr/bin/env python
-"""Test comparison for the manuscript: auROC and auPRC across the three regimes.
+"""Test comparison for the manuscript: auROC and auPRC across the three regimes,
+and auPRC alone for the Brief Communication.
 
 Datasets on x with the tests side by side within each, since the comparison
 the panel supports is between tests within one regime.
@@ -128,11 +129,18 @@ def panel(ax, a, metric):
     ax.tick_params(colors=MUTED, labelsize=7, length=0)
 
 
-def main():
-    a = load()
+# name -> (metrics, figsize in inches). The figsize is the width each is
+# included at in the manuscript, so its 7/8pt type prints at 7/8pt.
+#   test_comparison_box    both metrics, full text width (Extended Data)
+#   test_comparison_auprc  auPRC alone, beside one volcano in the Brief
+#                          Communication's Fig. 2 (0.64 text width)
+FIGURES = {"test_comparison_box": (["auroc", "auprc"], (6.55, 2.6)),
+           "test_comparison_auprc": (["auprc"], (4.4, 2.6))}
 
-    fig, axes = plt.subplots(1, 2, figsize=(6.55, 2.6))
-    for ax, metric in zip(axes, ["auroc", "auprc"]):
+
+def draw(a, name, metrics, figsize):
+    fig, axes = plt.subplots(1, len(metrics), figsize=figsize, squeeze=False)
+    for ax, metric in zip(axes[0], metrics):
         panel(ax, a, metric)
 
     handles = [plt.Rectangle((0, 0), 1, 1, facecolor=TEST_COLOR[t],
@@ -146,9 +154,15 @@ def main():
     fig.tight_layout(rect=(0, 0.08, 1, 1))
     OUT.mkdir(parents=True, exist_ok=True)
     for ext in ("svg", "png"):
-        fig.savefig(OUT / f"test_comparison_box.{ext}", dpi=200)
+        fig.savefig(OUT / f"{name}.{ext}", dpi=200)
     plt.close(fig)
-    print(f"wrote {OUT/'test_comparison_box.svg'} and .png")
+    print(f"wrote {OUT/(name + '.svg')} and .png")
+
+
+def main():
+    a = load()
+    for name, (metrics, figsize) in FIGURES.items():
+        draw(a, name, metrics, figsize)
 
     for metric in ("auroc", "auprc"):
         print(f"\nmedian {metric} by dataset:")
