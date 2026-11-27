@@ -12,6 +12,7 @@ Output layout, per dataset:
     output/<dataset>/<dataset>_activity_mwu.tsv        full results
     output/<dataset>/<dataset>_activity_volcano.svg    all cell types pooled
     output/<dataset>/<dataset>_activity_volcano_by_cell_type.svg   same, hued by cell type
+    output/<dataset>/<dataset>_activity_volcano_by_significance.svg  same, hued by BH p only
     output/<dataset>/cell_type_specific/*.svg          one panel per cell type
 """
 import sys, os
@@ -151,6 +152,54 @@ def volcano_by_cell_type(sub, title, path, cap):
     print(f"  saved {path}", flush=True)
 
 
+def volcano_by_significance(sub, title, path, cap, height_in=2.6):
+    """As volcano_by_cell_type(), but hued only by significance, for the Brief
+    Communication's Fig. 2, where it sits beside the 2.6 in test comparison.
+
+    Direction needs no hue: the x position already says whether a CRE raises
+    or lowers expression. One ink for BH p < ALPHA against gray keeps the
+    figure's hues for the tests in the neighbouring panel, and the two-entry
+    key fits inside the axes, where the cell-type key needed its own strip.
+    """
+    W, H = PANEL_WIDTH_IN, height_in
+    TOP, BOTTOM, LEFT, RIGHT = 0.34, 0.35, 0.52, 0.06
+    INK = "#1a1a1a"
+
+    y = sub["neg_log10_bh_p"]
+    off = y > cap if cap else pd.Series(False, index=sub.index)
+    sig = sub["bh_p"] < ALPHA
+
+    fig, ax = plt.subplots(figsize=(W, H))
+    fig.subplots_adjust(left=LEFT / W, right=1 - RIGHT / W,
+                        top=1 - TOP / H, bottom=BOTTOM / H)
+    for mask, color, label in [(~sig, "lightgray", "n.s."),
+                               (sig, INK, f"BH p < {ALPHA:g}")]:
+        ax.scatter(sub.loc[mask & ~off, "log2_fc"], y[mask & ~off], c=color,
+                   s=6, alpha=0.7, linewidths=0, rasterized=True, label=label)
+        # Off-scale points sit on the ceiling as triangles; the caption says so.
+        ax.scatter(sub.loc[mask & off, "log2_fc"],
+                   np.full(int((mask & off).sum()), cap), c=color, s=10,
+                   marker="^", alpha=0.7, linewidths=0, clip_on=False,
+                   rasterized=True)
+    ax.axhline(-np.log10(ALPHA), color="k", ls="--", lw=0.6)
+    ax.axvline(0, color="k", ls="--", lw=0.6)
+    if off.any():
+        ax.set_ylim(top=cap)
+    ax.set_xlabel("log2(FC) vs neg. control", fontsize=AXIS_PT)
+    ax.set_ylabel("-log10(BH p)", fontsize=AXIS_PT)
+    ax.tick_params(labelsize=TICK_PT)
+    ax.set_title(f"{title}\n{int(sig.sum())}/{len(sub)} sig at BH<{ALPHA}",
+                 fontsize=TITLE_PT)
+    # Upper right, below the ceiling row: activity volcanoes rise to the
+    # right of zero, and the left of the plot holds the x = 0 rule.
+    ax.legend(loc="upper right", bbox_to_anchor=(1.0, 0.9),
+              fontsize=LEGEND_PT, frameon=False, markerscale=2.2,
+              handletextpad=0.2, borderaxespad=0.2, labelspacing=0.3)
+    fig.savefig(path)
+    plt.close(fig)
+    print(f"  saved {path}", flush=True)
+
+
 def compute(name, tsv, neg_controls, ds_dir):
     """Run the MWU tests and cache them beside the figures."""
     import scMPRAforge as scm
@@ -201,6 +250,8 @@ def main():
                 f"{ds_dir}/{name}_activity_volcano.svg", cap)
         volcano_by_cell_type(plottable, name,
                              f"{ds_dir}/{name}_activity_volcano_by_cell_type.svg", cap)
+        volcano_by_significance(plottable, name,
+                                f"{ds_dir}/{name}_activity_volcano_by_significance.svg", cap)
         for ct, sub in plottable.groupby("comparison_cell_type", observed=True):
             safe = str(ct).replace(" ", "_").replace("/", "_")
             volcano(sub, f"{name}: {ct}",
