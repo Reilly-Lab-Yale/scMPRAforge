@@ -27,6 +27,9 @@ scaling:
 
     pairwise_heatmaps_union.svg          Fig 5A, at \textwidth (6.90 in)
     marginals_auc_union_published.svg    Fig 5B, at 0.95\linewidth (6.56 in)
+    marginals_auc_union_published_2row.svg
+                                         the same, two rows of four, for the
+                                         Brief Communication's Fig. 2C
     pairwise_heatmaps_all_union.svg      Fig S8, at \linewidth (6.90 in)
 
 Fig 5A shows that the axes act close to independently, which is what licenses
@@ -88,6 +91,7 @@ import pickle
 import copy
 import shutil
 import traceback
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -412,6 +416,16 @@ AXIS_DISPLAY_SHORT = {
     "moi": "MOI",
     "minP": "neg.-control\nbaseline",
     "activity_max_mult": "dynamic\nrange",
+}
+
+
+# Long forms broken over two lines, for the four-column marginals, whose
+# 1.33 in panels are narrower than the one-line names.
+AXIS_DISPLAY_WRAPPED = {
+    "lib_alpha_nb": "library dispersion\n" r"($\sigma_{\mathrm{lib}}$)",
+    "moi": "MOI\n(constructs per cell)",
+    "minP": "negative-control\nbaseline",
+    "activity_max_mult": "dynamic range\n(max / baseline)",
 }
 
 
@@ -1059,40 +1073,65 @@ def _loess_band(x, y, n_grid=100, frac=0.4, n_boot=200, seed=42, it=0):
     return xg, yhat, lo, hi
 
 
-# --- Fig 5B geometry, in inches at the size the page gives the panel --------
-# Three columns of seven axes: at 6.56 in a fourth column would leave each
-# panel too narrow for a decade ladder underneath it, and two columns would
-# make the figure taller than the page has left once Fig 5A is above it.
-MARG_FIG_W = 6.56            # 0.95\linewidth of a 6.90 in text block
-MARG_NCOL = 3
-# The left margin is narrow because the y axis is labelled once for the whole
-# grid: it holds a three-rung ladder and nothing else. It is also what puts
-# this panel's first column roughly under Fig 5A's, once the 0.95\linewidth
-# inclusion has centred the panel in the text block.
-MARG_LEFT_IN, MARG_RIGHT_IN = 0.36, 0.06
-MARG_COLGAP_IN = 0.28
-MARG_PLOT_H_IN = 1.15
-MARG_HEADROOM_IN = 0.20      # anchor tags sit above each panel's top spine
-MARG_XFURN_IN = 0.42         # tick ladder and axis name under each row
-MARG_TOP_IN = 0.12           # headroom only; the panel carries no title
-MARG_BOTTOM_IN = 0.06
-MARG_PLOT_W_IN = (MARG_FIG_W - MARG_LEFT_IN - MARG_RIGHT_IN
-                  - (MARG_NCOL - 1) * MARG_COLGAP_IN) / MARG_NCOL
-MARG_ROW_IN = MARG_HEADROOM_IN + MARG_PLOT_H_IN + MARG_XFURN_IN
-MARG_NROW = int(np.ceil(len(AXIS_NAMES) / MARG_NCOL))
-MARG_FIG_H = MARG_TOP_IN + MARG_NROW * MARG_ROW_IN + MARG_BOTTOM_IN
+# --- Marginals geometry, in inches at the size the page gives the panel -----
+@dataclass(frozen=True)
+class MargLayout:
+    """Grid of the seven marginal panels plus the key, which takes the first
+    slot the axes leave empty. Every length is in inches on the page."""
+    ncol: int
+    fig_w: float = 6.56          # 0.95\linewidth of a 6.90 in text block
+    # The left margin is narrow because the y axis is labelled once for the
+    # whole grid: it holds a three-rung ladder and nothing else. It is also
+    # what puts the first column roughly under Fig 5A's, once the
+    # 0.95\linewidth inclusion has centred the panel in the text block.
+    left_in: float = 0.36
+    right_in: float = 0.06
+    colgap_in: float = 0.28
+    plot_h_in: float = 1.15
+    headroom_in: float = 0.20    # anchor tags sit above each panel's top spine
+    xfurn_in: float = 0.42       # tick ladder and axis name under each row
+    top_in: float = 0.12         # headroom only; the panel carries no title
+    bottom_in: float = 0.06
+
+    @property
+    def plot_w_in(self):
+        return (self.fig_w - self.left_in - self.right_in
+                - (self.ncol - 1) * self.colgap_in) / self.ncol
+
+    @property
+    def row_in(self):
+        return self.headroom_in + self.plot_h_in + self.xfurn_in
+
+    @property
+    def nrow(self):
+        # +1 for the key's slot
+        return int(np.ceil((len(AXIS_NAMES) + 1) / self.ncol))
+
+    @property
+    def fig_h(self):
+        return self.top_in + self.nrow * self.row_in + self.bottom_in
+
+
+# Fig 5B (Extended Data in the Brief Communication). Three columns of seven
+# axes: two columns would make the figure taller than the page has left once
+# Fig 5A is above it.
+MARG_3COL = MargLayout(ncol=3)
+# The Brief Communication's Fig. 2C, two rows of four under a row of other
+# panels. Four columns leave each panel 1.33 in, which still holds the decade
+# ladders; the long axis names wrap (AXIS_DISPLAY_WRAPPED).
+MARG_2ROW = MargLayout(ncol=4)
 
 # Two anchor tags closer than this in axes fraction go on separate lines.
 ANCHOR_TAG_SEP = 0.06
 
 
-def _marg_rect(i: int) -> list:
+def _marg_rect(i: int, lay: MargLayout = MARG_3COL) -> list:
     """Figure-fraction rect of the i-th marginal panel, row-major."""
-    r, c = divmod(i, MARG_NCOL)
-    x = MARG_LEFT_IN + c * (MARG_PLOT_W_IN + MARG_COLGAP_IN)
-    top = MARG_TOP_IN + r * MARG_ROW_IN + MARG_HEADROOM_IN
-    return [x / MARG_FIG_W, (MARG_FIG_H - top - MARG_PLOT_H_IN) / MARG_FIG_H,
-            MARG_PLOT_W_IN / MARG_FIG_W, MARG_PLOT_H_IN / MARG_FIG_H]
+    r, c = divmod(i, lay.ncol)
+    x = lay.left_in + c * (lay.plot_w_in + lay.colgap_in)
+    top = lay.top_in + r * lay.row_in + lay.headroom_in
+    return [x / lay.fig_w, (lay.fig_h - top - lay.plot_h_in) / lay.fig_h,
+            lay.plot_w_in / lay.fig_w, lay.plot_h_in / lay.fig_h]
 
 
 def _style_marg_axes(ax, show_yticks: bool):
@@ -1157,29 +1196,41 @@ def _draw_anchor_rules(ax, axis: str, anchors: list, data_lo: float,
     return placed
 
 
-def _draw_anchor_key(fig, rect, anchors: list, show_arms: bool = False):
+def _draw_anchor_key(fig, rect, anchors: list, show_arms: bool = False,
+                     lay: MargLayout = MARG_3COL):
     """Name the dashed rules, in the grid slot the seven axes leave empty."""
     x = rect[0] + 0.01
     y = rect[1] + rect[3] - 0.02
-    dy = 0.115 / MARG_FIG_H
+    dy = 0.115 / lay.fig_h
     if show_arms:
-        for k, (lab, colour) in enumerate((("with transfection reporter", WITH_C),
-                                           ("without", WITHOUT_C))):
-            yk = y - k * dy
-            fig.add_artist(plt.Line2D([x, x + 0.10 / MARG_FIG_W], [yk] * 2,
+        # At 7pt the first label is about 1.25 in long; in a narrower slot it
+        # takes two lines, and everything below it moves down by one.
+        wrap = lay.plot_w_in < 1.5
+        first = ("with transfection\nreporter" if wrap
+                 else "with transfection reporter")
+        yk = y
+        for lab, colour in ((first, WITH_C), ("without", WITHOUT_C)):
+            fig.add_artist(plt.Line2D([x, x + 0.10 / lay.fig_w], [yk] * 2,
                                       color=colour, lw=1.3))
-            fig.text(x + 0.13 / MARG_FIG_W, yk, lab, fontsize=7, color=INK,
-                     ha="left", va="center")
-        y -= 2.6 * dy
+            if "\n" in lab:
+                # Top-aligned half a line up, so the swatch sits beside the
+                # label's first line rather than between its two.
+                fig.text(x + 0.13 / lay.fig_w, yk + 0.5 * dy, lab, fontsize=7,
+                         color=INK, ha="left", va="top", linespacing=1.1)
+            else:
+                fig.text(x + 0.13 / lay.fig_w, yk, lab, fontsize=7,
+                         color=INK, ha="left", va="center")
+            yk -= dy * (1 + lab.count("\n"))
+        y = yk - 0.6 * dy
     fig.text(x, y, "published designs", fontsize=7, color=INK,
              ha="left", va="top")
     for k, name in enumerate(anchors):
         color = EMPIRICAL_COLORS.get(name, INK)
         tag, full = ANCHOR_DISPLAY[name]
         yk = y - (k + 1.35) * dy
-        fig.add_artist(plt.Line2D([x, x + 0.10 / MARG_FIG_W], [yk] * 2,
+        fig.add_artist(plt.Line2D([x, x + 0.10 / lay.fig_w], [yk] * 2,
                                   color=color, lw=0.8, ls=(0, (3, 2))))
-        fig.text(x + 0.13 / MARG_FIG_W, yk, f"{tag}   {full}", fontsize=7,
+        fig.text(x + 0.13 / lay.fig_w, yk, f"{tag}   {full}", fontsize=7,
                  color=MUTED, ha="left", va="center")
 
 
@@ -1191,7 +1242,8 @@ def _plot_marginals_for_metric(df: pd.DataFrame, metric: str, ylim: "tuple[float
                                 invert_y: bool = False,
                                 force_linear_x: bool = False,
                                 anchors: "list[str] | None" = None,
-                                arms: "pd.DataFrame | None" = None):
+                                arms: "pd.DataFrame | None" = None,
+                                lay: MargLayout = MARG_3COL):
     """Render the 7-axis marginals figure for a chosen power metric column.
 
     One panel per design axis: the sampled designs as a light scatter, the
@@ -1228,9 +1280,9 @@ def _plot_marginals_for_metric(df: pd.DataFrame, metric: str, ylim: "tuple[float
         assert len(finite), f"{metric}: no finite values in {len(y_all)} samples"
         ylim = (float(np.min(finite)), float(np.nanpercentile(finite, 99)))
 
-    fig = plt.figure(figsize=(MARG_FIG_W, MARG_FIG_H))
+    fig = plt.figure(figsize=(lay.fig_w, lay.fig_h))
     for ax_i, axis in enumerate(AXIS_NAMES):
-        ax = fig.add_axes(_marg_rect(ax_i))
+        ax = fig.add_axes(_marg_rect(ax_i, lay))
         x = df[axis].values.astype(float)
         y = y_all
         log_scale = active_bounds()[axis][2]
@@ -1314,31 +1366,33 @@ def _plot_marginals_for_metric(df: pd.DataFrame, metric: str, ylim: "tuple[float
         _draw_anchor_rules(ax, axis, anchors, data_lo, data_hi)
         if hline is not None:
             ax.axhline(hline, color=MUTED, lw=0.6, ls=(0, (3, 2)), zorder=2)
-        ax.set_xlabel(axis_label(axis), color=INK, labelpad=2)
-        _style_marg_axes(ax, show_yticks=(ax_i % MARG_NCOL == 0))
+        label = (AXIS_DISPLAY_WRAPPED.get(axis, axis_label(axis))
+                 if lay is MARG_2ROW else axis_label(axis))
+        ax.set_xlabel(label, color=INK, labelpad=2)
+        _style_marg_axes(ax, show_yticks=(ax_i % lay.ncol == 0))
 
-    _draw_anchor_key(fig, _marg_rect(len(AXIS_NAMES)), anchors,
-                     show_arms=arms is not None)
+    _draw_anchor_key(fig, _marg_rect(len(AXIS_NAMES), lay), anchors,
+                     show_arms=arms is not None, lay=lay)
 
     # captioned=False for the manuscript panel: its figure legend says what
     # this is, and a title repeating the legend is wasted space. The
     # exploratory variants are read on their own and keep theirs.
     if captioned:
-        fig.text(MARG_LEFT_IN / MARG_FIG_W, 1 - 0.115 / MARG_FIG_H,
+        fig.text(lay.left_in / lay.fig_w, 1 - 0.115 / lay.fig_h,
                  title + ("  [linear x]" if force_linear_x else ""),
                  ha="left", va="center", fontsize=8, color=INK)
         if subtitle:
-            fig.text(MARG_LEFT_IN / MARG_FIG_W, 1 - 0.255 / MARG_FIG_H,
+            fig.text(lay.left_in / lay.fig_w, 1 - 0.255 / lay.fig_h,
                      subtitle, ha="left", va="center", fontsize=7,
                      color=MUTED)
-    fig.text(0.075 / MARG_FIG_W, 0.5, ylabel, rotation=90, ha="left",
+    fig.text(0.075 / lay.fig_w, 0.5, ylabel, rotation=90, ha="left",
              va="center", fontsize=8, color=INK)
     _assert_labels_fit(fig, f"marginals/{metric}")
     # No bbox_inches="tight": the panel is placed at a fixed width on the page
     # and the margins above are what put its plot areas where they are.
     fig.savefig(out_path, format="svg", dpi=600)
     plt.close(fig)
-    print(f"Saved: {out_path} ({MARG_FIG_W:.2f} x {MARG_FIG_H:.2f} in)",
+    print(f"Saved: {out_path} ({lay.fig_w:.2f} x {lay.fig_h:.2f} in)",
           flush=True)
 
 
@@ -1404,11 +1458,14 @@ def _plot_manuscript_marginals(df: pd.DataFrame, suffix: str):
         # both curves rather than shifting one of them.
         arms = wide.reindex(df["sample_id"].values)
         assert len(arms) == len(df), f"{len(arms)} arm rows for {len(df)} samples"
-    _plot_marginals_for_metric(
-        df, metric=metric, ylim=ylim, ylabel=ylabel, title=title,
-        subtitle=_marginals_subtitle(df), captioned=False, arms=arms,
-        hline=hline, invert_y=invert, anchors=anchors,
-        out_path=OUT / f"marginals{fsuf}{suffix}{MANUSCRIPT_ANCHORS}.svg")
+    # Same figure in two grids: three columns for Fig 5B, two rows of four
+    # (_2row) for the Brief Communication's Fig. 2C.
+    for lay, lsuf in ((MARG_3COL, ""), (MARG_2ROW, "_2row")):
+        _plot_marginals_for_metric(
+            df, metric=metric, ylim=ylim, ylabel=ylabel, title=title,
+            subtitle=_marginals_subtitle(df), captioned=False, arms=arms,
+            hline=hline, invert_y=invert, anchors=anchors, lay=lay,
+            out_path=OUT / f"marginals{fsuf}{suffix}{MANUSCRIPT_ANCHORS}{lsuf}.svg")
 
 
 def phase_manuscript(df: pd.DataFrame, mode: str):
