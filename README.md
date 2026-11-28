@@ -150,35 +150,47 @@ scMPRA data can be umi-wise or read-wise.
 
 UMI = unique molecular identifier
 
-**Read-wise**
-| Column name           | Type             | Description                          | Mandatory? |
-| --------------------- | ---------------- | ------------------------------------ | ---------- |
-| cell_bc               | str (nucleotide) | cell barcode                         | T          |
-| rep_id                | str              | replicate id                         | T          |
-| cre_id                | str              | CRE id or name                       | T          |
-| cell_type             | str              | cell-type                            | T          |
-| mpra_bc               | str (nucleotide) | MPRA reporter barcode                | T          |
-| umi                   | str (nucleotide) | MPRA umi                             | T          |
-| reads                 | int              | number mpra reads                    | T          |
-| transfection_bc       | str (nucleotide) | transfection barcode                 | F          |
-| transfection_umi      | str (nucleotide) | transfection reporter umi            | F          |
-| reads_transfection_bc | int              | number transfection reporter reads   | F          |
-| reads_DNA             | int              | DNA library reads (for MPRA barcode) | F          |
+**Read-wise** (one row per MPRA UMI)
+| Column name        | Type             | Description                                             | Mandatory? |
+| ------------------ | ---------------- | ------------------------------------------------------- | ---------- |
+| cell_bc            | str (nucleotide) | cell barcode                                            | T          |
+| rep_id             | str              | replicate id                                            | T          |
+| cre_id             | str              | CRE id or name                                          | T          |
+| cell_type          | str              | cell-type                                               | T          |
+| mpra_bc            | str (nucleotide) | MPRA reporter barcode                                   | T          |
+| mpra_umi           | str (nucleotide) | MPRA UMI (identifier)                                   | T          |
+| mpra_reads         | int              | number of MPRA reads for this UMI (>= 1)                | T          |
+| transfection_bc    | str (nucleotide) | transfection barcode                                    | F          |
+| transfection_umis  | int              | number of transfection reporter UMIs                    | F          |
+| transfection_reads | int              | number of transfection reporter reads                   | F          |
+| dna_reads          | int              | DNA library reads (for MPRA barcode)                    | F          |
 
-**Umi-wise**
-| Column name           | Type             | Description                                                      | Mandatory? |
-| --------------------- | ---------------- | ---------------------------------------------------------------- | ---------- |
-| cell_bc               | str (nucleotide) | cell barcode                                                     | F (~T for empirical data) |
-| rep_id                | str              | replicate id                                                     | T          |
-| cre_id                | str              | CRE id or name                                                   | T          |
-| cell_type             | str              | cell-type                                                        | T          |
-| mpra_bc               | str (nucleotide) | MPRA reporter barcode                                            | F (recommended) |
-| umis_mpra_bc          | int              | number of MPRA UMIs                                              | T          |
-| reads_mpra_bc         | int              | number of MPRA reads, summed across all UMIs                     | F          |
-| transfection_bc       | str (nucleotide) | transfection barcode                                             | F          |
-| umis_transfection_bc  | int              | number transfection reporter UMIs                                | F          |
-| reads_transfection_bc | int              | number transfection reporter reads, summed across all UMIs       | F          |
-| reads_DNA             | int              | DNA library reads (for MPRA barcode)                             | F          |
+**UMI-wise** (one row per observation; counts summed across UMIs)
+| Column name        | Type             | Description                                             | Mandatory? |
+| ------------------ | ---------------- | ------------------------------------------------------- | ---------- |
+| cell_bc            | str (nucleotide) | cell barcode                                            | F (~T for empirical data) |
+| rep_id             | str              | replicate id                                            | T          |
+| cre_id             | str              | CRE id or name                                          | T          |
+| cell_type          | str              | cell-type                                               | T          |
+| mpra_bc            | str (nucleotide) | MPRA reporter barcode                                   | F (recommended; required with dna_reads) |
+| mpra_umis          | int              | number of MPRA UMIs                                     | T          |
+| mpra_reads         | int              | number of MPRA reads, summed across all UMIs            | F          |
+| transfection_bc    | str (nucleotide) | transfection barcode                                    | F          |
+| transfection_umis  | int              | number of transfection reporter UMIs                    | F          |
+| transfection_reads | int              | number of transfection reporter reads                   | F          |
+| dna_reads          | int              | DNA library reads (for MPRA barcode)                    | F          |
+
+Names are signal-first (`mpra_*`, `transfection_*`, `dna_*`) and shared between
+the two schemas. The one deliberate difference is `mpra_umi` (a UMI identifier,
+read-wise) versus `mpra_umis` (a UMI count, UMI-wise). Columns outside these
+lists are rejected on save.
+
+Tables written under the earlier column names (`umi`, `reads`, `umis_mpra_bc`,
+`reads_mpra_bc`, `umis_transfection_bc`, `reads_transfection_bc`, `reads_DNA`)
+are still read: they are renamed on load (`MPRA_LEGACY_COLUMNS` in `core.py`).
+A per-row transfection UMI identifier (`transfection_umi`) is not accepted,
+because reporter molecules cannot be paired with MPRA UMI rows; supply a count
+in `transfection_umis`, or use `set_coarse_reporter()` for CRE-level detections.
 
 (Though MPRA barcodes cannot be modeled individually, its undersierable to sum across to remove them : since this would inflate strength estimates of CREs with more MPRA barcodes)
 

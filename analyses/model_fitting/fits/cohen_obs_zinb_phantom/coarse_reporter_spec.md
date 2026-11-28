@@ -15,7 +15,7 @@ One row per positive (cell, CRE) detection:
 | cell_bc | string | Cell barcode |
 | cre_id | string | CRE detected by reporter |
 
-Optional: `umis_transfection_bc` (reporter UMI count, for QC).
+Optional: `transfection_umis` (reporter UMI count, for QC).
 
 Constraints: positive detections only, (rep_id, cell_bc, cre_id) unique,
 identifiers match main observation table.

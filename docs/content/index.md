@@ -1479,7 +1479,7 @@ per-row cell_type (string)
 
 #### norm\_umis
 
-per-row normalized_umis_mpra_bc (float)
+per-row mpra_umis_normalized (float)
 
 <a id="scMPRAforge.core._BootRepGroupCT.idx_by_cre_ct"></a>
 

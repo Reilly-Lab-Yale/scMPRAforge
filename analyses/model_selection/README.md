@@ -35,7 +35,7 @@ behind Methods "Overdispersion of scMPRA counts". Deliberately independent of
 only, so the conclusion cannot be an artifact of the manuscript's own fitting
 choices.
 
-Per cell type, a Poisson GLM of `umis_mpra_bc ~ C(cre_id)` gives the Pearson
+Per cell type, a Poisson GLM of `mpra_umis ~ C(cre_id)` gives the Pearson
 dispersion `phi = X2/(n-p)`, which is 1 when counts are Poisson about their
 fitted means. A negative binomial fit to the same design corroborates by AIC.
 
