@@ -1,0 +1,216 @@
+[
+  {
+    "object": "tabula_data_new/shendure/shendure_cm_moib_nb_phantom/training_data.scmpra",
+    "parts": 2,
+    "parts_rewritten": 0,
+    "rows": 781460,
+    "mpra_umis": 5005746,
+    "columns": [
+      "cell_bc",
+      "rep_id",
+      "cre_id",
+      "cell_type",
+      "mpra_bc",
+      "mpra_umis",
+      "mpra_reads",
+      "transfection_bc",
+      "transfection_umis",
+      "transfection_reads",
+      "cre_id_original"
+    ]
+  },
+  {
+    "object": "tabula_data_new/shendure/shendure_cm_nb_phantom/training_data.scmpra",
+    "parts": 2,
+    "parts_rewritten": 0,
+    "rows": 781460,
+    "mpra_umis": 5005746,
+    "columns": [
+      "cell_bc",
+      "rep_id",
+      "cre_id",
+      "cell_type",
+      "mpra_bc",
+      "mpra_umis",
+      "mpra_reads",
+      "transfection_bc",
+      "transfection_umis",
+      "transfection_reads",
+      "cre_id_original"
+    ]
+  },
+  {
+    "object": "tabula_data_new/shendure/shendure_cm_zinb_phantom/training_data.scmpra",
+    "parts": 2,
+    "parts_rewritten": 0,
+    "rows": 781460,
+    "mpra_umis": 5005746,
+    "columns": [
+      "cell_bc",
+      "rep_id",
+      "cre_id",
+      "cell_type",
+      "mpra_bc",
+      "mpra_umis",
+      "mpra_reads",
+      "transfection_bc",
+      "transfection_umis",
+      "transfection_reads",
+      "cre_id_original"
+    ]
+  },
+  {
+    "object": "tabula_data_new/shendure/shendure_obs_nb/training_data.scmpra",
+    "parts": 2,
+    "parts_rewritten": 0,
+    "rows": 781460,
+    "mpra_umis": 5005746,
+    "columns": [
+      "cell_bc",
+      "rep_id",
+      "cre_id",
+      "cell_type",
+      "mpra_bc",
+      "mpra_umis",
+      "mpra_reads",
+      "transfection_bc",
+      "transfection_umis",
+      "transfection_reads",
+      "cre_id_original"
+    ]
+  },
+  {
+    "object": "tabula_data_new/shendure/shendure_obs_zinb/training_data.scmpra",
+    "parts": 2,
+    "parts_rewritten": 0,
+    "rows": 781460,
+    "mpra_umis": 5005746,
+    "columns": [
+      "cell_bc",
+      "rep_id",
+      "cre_id",
+      "cell_type",
+      "mpra_bc",
+      "mpra_umis",
+      "mpra_reads",
+      "transfection_bc",
+      "transfection_umis",
+      "transfection_reads",
+      "cre_id_original"
+    ]
+  },
+  {
+    "object": "tabula_data_new/seelig/seelig_cm_moib_nb_phantom/training_data.scmpra",
+    "parts": 1,
+    "parts_rewritten": 0,
+    "rows": 760435,
+    "mpra_umis": 1864934,
+    "columns": [
+      "cell_bc",
+      "rep_id",
+      "cre_id",
+      "cell_type",
+      "mpra_bc",
+      "mpra_umis",
+      "cre_id_original"
+    ]
+  },
+  {
+    "object": "tabula_data_new/seelig/seelig_cm_moib_zinb_phantom/training_data.scmpra",
+    "parts": 1,
+    "parts_rewritten": 0,
+    "rows": 760435,
+    "mpra_umis": 1864934,
+    "columns": [
+      "cell_bc",
+      "rep_id",
+      "cre_id",
+      "cell_type",
+      "mpra_bc",
+      "mpra_umis",
+      "cre_id_original"
+    ]
+  },
+  {
+    "object": "tabula_data_new/seelig/seelig_cm_nb_phantom/training_data.scmpra",
+    "parts": 1,
+    "parts_rewritten": 0,
+    "rows": 760435,
+    "mpra_umis": 1864934,
+    "columns": [
+      "cell_bc",
+      "rep_id",
+      "cre_id",
+      "cell_type",
+      "mpra_bc",
+      "mpra_umis",
+      "cre_id_original"
+    ]
+  },
+  {
+    "object": "tabula_data_new/seelig/seelig_cm_zinb_phantom/training_data.scmpra",
+    "parts": 1,
+    "parts_rewritten": 0,
+    "rows": 760435,
+    "mpra_umis": 1864934,
+    "columns": [
+      "cell_bc",
+      "rep_id",
+      "cre_id",
+      "cell_type",
+      "mpra_bc",
+      "mpra_umis",
+      "cre_id_original"
+    ]
+  },
+  {
+    "object": "tabula_data/cohen/cohen_cm_zinb_phantom_20260401/training_data.scmpra",
+    "parts": 7,
+    "parts_rewritten": 0,
+    "rows": 3188553,
+    "mpra_umis": 3597474,
+    "columns": [
+      "cell_bc",
+      "rep_id",
+      "cre_id",
+      "cell_type",
+      "mpra_bc",
+      "mpra_umis",
+      "transfection_umis",
+      "cre_id_original"
+    ]
+  },
+  {
+    "object": "tabula_data/cohen/cohen_obs_zinb_phantom_20260401/training_data.scmpra",
+    "parts": 7,
+    "parts_rewritten": 0,
+    "rows": 3188553,
+    "mpra_umis": 3597474,
+    "columns": [
+      "cell_bc",
+      "rep_id",
+      "cre_id",
+      "cell_type",
+      "mpra_bc",
+      "mpra_umis",
+      "transfection_umis",
+      "cre_id_original"
+    ]
+  },
+  {
+    "object": "tabula_data/cohen/retina_single_counting_u6.scmpra",
+    "parts": 229,
+    "parts_rewritten": 133,
+    "rows": 1493337547,
+    "mpra_umis": 3597480,
+    "columns": [
+      "cell_bc",
+      "rep_id",
+      "cre_id",
+      "cell_type",
+      "mpra_bc",
+      "mpra_umis",
+      "transfection_umis"
+    ]
+  }
+]
