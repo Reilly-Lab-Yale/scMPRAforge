@@ -205,18 +205,18 @@ A conforming file satisfies every statement below.
    No line is empty. The file as a whole may be gzip-compressed.
 2. **Structure.** The file is a preamble of zero or more lines, followed by
    one header line, followed by zero or more record lines.
-3. **Preamble.** Every preamble line begins with `#`, and is one of:
-   1. a *directive*, of the form `##key=value`, where `key` matches
-      `[A-Za-z][A-Za-z0-9_.-]*` and `value` is the remainder of the line;
-   2. a *comment*, which is any other line beginning with `#`.
-
-   No key occurs in more than one directive. Comments carry no meaning.
-4. **Version.** The directive `##scmpra-version=2` identifies this version of
-   the format. It is optional. When present, it is the first line of the file.
-5. **Reserved keys.** Keys beginning with `scmpra-` are reserved for this
-   specification; version 2 defines only `scmpra-version`. A directive with
-   any other key is application-defined and does not alter the meaning of the
-   table.
+3. **Preamble.** Every preamble line is a comment, beginning with `#`. A
+   comment of the form `##key=value`, where `key` matches
+   `[A-Za-z][A-Za-z0-9_.-]*` and `value` is the remainder of the line, records
+   a key-value pair. No key occurs in more than one pair. Any other comment
+   carries no meaning.
+4. **Version.** The pair `##scmpra-version`, when present, is the first line
+   of the file and records the format version; `##scmpra-version=2` identifies
+   this version. It is optional.
+5. **Reserved keys.** Keys beginning with `scmpra-` are reserved for use by
+   this and future versions of the specification; version 2 defines only
+   `scmpra-version`. A pair with any other key is application-defined and does
+   not alter the meaning of the table.
 6. **Header.** The header is the first line that does not begin with `#`. It
    consists of column names separated by single tab characters. Each name is
    one defined for the table, and no name occurs twice.
@@ -232,7 +232,7 @@ A conforming file satisfies every statement below.
 
 ```
 ##scmpra-version=2
-##note=an application-defined directive
+##note=an application-defined key-value pair
 # a comment
 cell_bc	rep_id	cre_id	cell_type	mpra_bc	mpra_umis
 AAACCCAT	R1	peak#12	K562	ACGTACGT	3
