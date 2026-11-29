@@ -10,7 +10,9 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import numpy as np
 
+import csv
 import logging
+import re
 import time
 import pickle
 import shutil
@@ -40,6 +42,7 @@ from dask.distributed import Client, Future, get_client
 import dask.dataframe as dd
 import dask.array as da
 import dask
+import fsspec
 
 import os
 
@@ -265,6 +268,58 @@ def _read_mpra_parquet(path, columns):
     source = {new: old for old, new in mapping.items()}
     pdf = pd.read_parquet(path, columns=[source[c] for c in columns], engine="pyarrow")
     return _canonical_mpra_columns(pdf)
+
+MPRA_TSV_VERSION_KEY = "scmpra-version"
+_MPRA_TSV_DIRECTIVE = re.compile(r"##([A-Za-z][A-Za-z0-9_.-]*)=(.*)")
+# Fields are literal text: no quoting, no escaping, and only an empty field is missing.
+MPRA_TSV_READ_KWARGS = dict(sep="\t", dtype=str, keep_default_na=False, na_values=[""],
+                            quoting=csv.QUOTE_NONE, skip_blank_lines=False)
+
+
+def _scan_mpra_tsv(path):
+    """
+    Check an MPRA TSV against the syntax in README.md ("scMPRA TSV format")
+    in one pass, raising ValueError that names the first offending line.
+    Returns (number of preamble lines, {directive key: value}, header names).
+    """
+    directives, n_preamble, header = {}, 0, None
+    with fsspec.open(str(path), "rb", compression="infer") as f:
+        for i, line in enumerate(f, start=1):
+            line = line.rstrip(b"\r\n")
+            where = f"{path}: line {i}"
+            if line == b"":
+                raise ValueError(f"{where}: blank line")
+            if header is None and line.startswith(b"#"):
+                n_preamble = i
+                if not line.startswith(b"##"):
+                    continue
+                match = _MPRA_TSV_DIRECTIVE.fullmatch(line.decode("utf-8"))
+                if match is None:
+                    raise ValueError(f"{where}: malformed directive {line.decode('utf-8')!r}; expected ##key=value")
+                key, value = match.groups()
+                if key in directives:
+                    raise ValueError(f"{where}: directive {key!r} given more than once")
+                if key == MPRA_TSV_VERSION_KEY and i != 1:
+                    raise ValueError(f"{where}: ##{key} must be the first line of the file")
+                directives[key] = value
+            elif header is None:
+                header = line.decode("utf-8").split("\t")
+            elif line.startswith(b"#"):
+                raise ValueError(f"{where}: line begins with '#' after the column header")
+            elif (n_fields := line.count(b"\t") + 1) != len(header):
+                raise ValueError(f"{where}: {n_fields} fields, but the header has {len(header)}")
+    if header is None:
+        raise ValueError(f"{path}: no column header")
+    version = directives.get(MPRA_TSV_VERSION_KEY)
+    if version is not None and not (version.isdecimal() and 1 <= int(version) <= MPRA_SCHEMA_VERSION):
+        raise ValueError(
+            f"{path}: unsupported ##{MPRA_TSV_VERSION_KEY}={version}; "
+            f"this reader supports versions 1 to {MPRA_SCHEMA_VERSION}")
+    legacy = sorted(set(header) & set(MPRA_LEGACY_COLUMNS))
+    if version is not None and int(version) >= 2 and legacy:
+        raise ValueError(
+            f"{path}: declares ##{MPRA_TSV_VERSION_KEY}={version} but uses version 1 column names {legacy}")
+    return n_preamble, directives, header
 
 WARN_MULTI_TRANSFECTION_PERCENT=2.0
 
@@ -1462,10 +1517,13 @@ class scMPRA_data:
         reporter : str, Path, or pandas DataFrame
             Path to a TSV file, or a pre-loaded DataFrame. Each row must
             represent a positive detection. Extra columns are discarded;
-            supplied reporter counts must be positive integers.
+            supplied reporter counts must be positive integers. A TSV
+            is checked against the same syntax as in from_tsv().
         """
         if isinstance(reporter, (str, Path)):
-            reporter = pd.read_csv(str(reporter), sep='\t', dtype=str, keep_default_na=False, na_values=[""])
+            n_preamble, _, header = _scan_mpra_tsv(reporter)
+            reporter = pd.read_csv(str(reporter), skiprows=n_preamble, **MPRA_TSV_READ_KWARGS)
+            assert list(reporter.columns) == header, f"Header read as {list(reporter.columns)}, scanned as {header}"
         required = set(COARSE_REPORTER_COLUMNS)
         missing = required - set(reporter.columns)
         if missing:
@@ -1836,10 +1894,15 @@ class scMPRA_data:
         Load a canonical or legacy MPRA TSV, preserving string identifiers.
         Values are checked when partitions are computed; validate() also
         checks observation keys and annotation consistency across partitions.
+
+        The file's syntax ("scMPRA TSV format" in README.md) is checked in
+        full before anything is read; a violation raises ValueError naming
+        the line. Preamble directives are kept in metadata["tsv_preamble"].
         """
+        n_preamble, directives, header = _scan_mpra_tsv(filepath)
         # Smaller blocks -> more partitions -> better concurrency on load
-        tab = dd.read_csv(filepath, sep="\t", blocksize="32MB", dtype=str,
-                          keep_default_na=False, na_values=[""])
+        tab = dd.read_csv(filepath, blocksize="32MB", skiprows=n_preamble, **MPRA_TSV_READ_KWARGS)
+        assert list(tab.columns) == header, f"Header read as {list(tab.columns)}, scanned as {header}"
         tab = _canonical_mpra_columns(tab)
         tabtype = _strict_mpra_table_type(tab.columns)
         assert tabtype in {"mpra_readwise", "mpra_umiwise"}, f"Malformed table: {list(tab.columns)}"
@@ -1848,6 +1911,8 @@ class scMPRA_data:
         ret.data = _optimize_mpra_ddf(tab)
         ret.table_type = tabtype
         ret.source = filepath
+        if directives:
+            ret.metadata["tsv_preamble"] = directives
 
         return ret
         

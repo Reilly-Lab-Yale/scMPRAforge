@@ -130,6 +130,107 @@ def test_ambiguous_or_unpaired_legacy_columns_rejected(tmp_path, columns):
         core.scMPRA_data.from_tsv(path)
 
 
+PREAMBLE = "##scmpra-version=2\n##source=GSE0000\n# free-text comment\n"
+
+
+@pytest.mark.parametrize("name", ["reads.tsv", "reads.tsv.gz"])
+def test_tsv_preamble_is_skipped_and_kept(tmp_path, name):
+    pdf = readwise().assign(cre_id="peak#12")
+    plain, path = tmp_path / "plain.tsv", tmp_path / name
+    pdf.to_csv(plain, sep="\t", index=False)
+    with core.fsspec.open(str(path), "wt", compression="infer") as f:
+        f.write(PREAMBLE + plain.read_text())
+    bare, data = core.scMPRA_data.from_tsv(plain), core.scMPRA_data.from_tsv(path)
+    assert bare.metadata == {}
+    assert data.metadata == {"tsv_preamble": {"scmpra-version": "2", "source": "GSE0000"}}
+    got = data.data.compute()
+    assert len(got) == len(pdf), f"preamble changed row count: {len(pdf)} -> {len(got)}"
+    assert got["cre_id"].tolist() == ["peak#12"] * 3
+    pd.testing.assert_frame_equal(got, bare.data.compute())
+
+
+def test_tsv_preamble_spans_dask_blocks(tmp_path):
+    pdf = pd.concat([readwise()] * 400, ignore_index=True)
+    path = tmp_path / "big.tsv"
+    path.write_text(PREAMBLE + pdf.to_csv(sep="\t", index=False))
+    n, _, header = core._scan_mpra_tsv(path)
+    blocks = dd.read_csv(path, blocksize=4096, skiprows=n, **core.MPRA_TSV_READ_KWARGS)
+    assert blocks.npartitions > 1, f"expected several blocks, got {blocks.npartitions}"
+    assert len(blocks) == len(pdf), f"row count across blocks: {len(pdf)} -> {len(blocks)}"
+    assert list(blocks.columns) == header == list(pdf.columns)
+
+
+def tsv_lines():
+    return readwise().to_csv(sep="\t", index=False).splitlines()
+
+
+@pytest.mark.parametrize("lines, message", [
+    (["# comment", "##scmpra-version=2"] + tsv_lines(), "line 2: ##scmpra-version must be the first line"),
+    (["##scmpra-version=3"] + tsv_lines(), "unsupported"),
+    (["##scmpra-version=two"] + tsv_lines(), "unsupported"),
+    (["##scmpra-version 2"] + tsv_lines(), "line 1: malformed directive"),
+    (["##source=a", "##source=b"] + tsv_lines(), "line 2: directive 'source' given more than once"),
+    (["##scmpra-version=2", ""] + tsv_lines(), "line 2: blank line"),
+    (tsv_lines()[:2] + ["##note=mid"] + tsv_lines()[2:], "line 3: line begins with '#'"),
+    (tsv_lines()[:2] + ["# comment"] + tsv_lines()[2:], "line 3: line begins with '#'"),
+    (tsv_lines()[:2] + [""] + tsv_lines()[2:], "line 3: blank line"),
+    (tsv_lines() + [""], "line 5: blank line"),
+    (tsv_lines()[:3] + ["01\t003\tNA"], "line 4: 3 fields, but the header has 11"),
+    (tsv_lines()[:3] + [tsv_lines()[3] + "\textra"], "line 4: 12 fields, but the header has 11"),
+    (["# only a preamble"], "no column header"),
+])
+def test_tsv_syntax_errors_name_the_line(tmp_path, lines, message):
+    path = tmp_path / "bad.tsv"
+    path.write_text("\n".join(lines) + "\n")
+    with pytest.raises(ValueError, match=message):
+        core.scMPRA_data.from_tsv(path)
+
+
+def test_tsv_declared_version_must_match_column_names(tmp_path):
+    path = tmp_path / "bad.tsv"
+    path.write_text("##scmpra-version=2\n" + legacy(readwise()).to_csv(sep="\t", index=False))
+    with pytest.raises(ValueError, match="version 1 column names"):
+        core.scMPRA_data.from_tsv(path)
+    path.write_text("##scmpra-version=1\n" + legacy(readwise()).to_csv(sep="\t", index=False))
+    assert len(core.scMPRA_data.from_tsv(path).data) == 3
+
+
+def test_tsv_fields_are_literal(tmp_path):
+    pdf = readwise().assign(cre_id=['"quoted', 'a"b', 'plain'], cell_type="NA")
+    path = tmp_path / "quotes.tsv"
+    path.write_text(pdf.to_csv(sep="\t", index=False, quoting=core.csv.QUOTE_NONE))
+    got = core.scMPRA_data.from_tsv(path).data.compute()
+    assert got["cre_id"].tolist() == ['"quoted', 'a"b', 'plain']
+    assert got["cell_type"].tolist() == ["NA"] * 3
+
+
+def test_tsv_trailing_empty_fields_are_missing_values(tmp_path):
+    lines = tsv_lines()
+    assert lines[3].endswith("\t\t20"), lines[3]
+    path = tmp_path / "ok.tsv"
+    path.write_text("\n".join(lines) + "\n")
+    got = core.scMPRA_data.from_tsv(path).data.compute()
+    assert pd.isna(got["transfection_umis"].iloc[2]) and got["dna_reads"].tolist() == [20, 20, 20]
+
+
+def test_coarse_reporter_tsv_follows_the_same_syntax(tmp_path):
+    detections = pd.DataFrame({"rep_id": ["01", "01"], "cell_bc": ["001", "002"], "cre_id": ["peak#12", "cre1"]})
+    body = detections.to_csv(sep="\t", index=False)
+    path = tmp_path / "u6.tsv"
+    path.write_text(PREAMBLE + body)
+    data = obj(readwise())
+    data.set_coarse_reporter(path)
+    assert len(data._coarse_reporter) == len(detections)
+    assert sorted(data._coarse_reporter["cre_id"]) == ["cre1", "peak#12"]
+    path.write_text(body + "01\t003\n")
+    with pytest.raises(ValueError, match="line 4: 2 fields, but the header has 3"):
+        data.set_coarse_reporter(path)
+    path.write_text("##scmpra-version=2\n" + body.replace("cre_id", "cre_id\tumis_transfection_bc").replace(
+        "peak#12", "peak#12\t1").replace("cre1\n", "cre1\t1\n"))
+    with pytest.raises(ValueError, match="version 1 column names"):
+        data.set_coarse_reporter(path)
+
+
 def test_legacy_parquet_projection_and_pickle(tmp_path):
     pdf = pd.DataFrame({"rep_id": ["r"], "cell_type": ["t"],
                         "cre_id": ["c"], "umis_mpra_bc": [2], "reads_mpra_bc": [4]})

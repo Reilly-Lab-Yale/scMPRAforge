@@ -192,6 +192,52 @@ A per-row transfection UMI identifier (`transfection_umi`) is not accepted,
 because reporter molecules cannot be paired with MPRA UMI rows; supply a count
 in `transfection_umis`, or use `set_coarse_reporter()` for CRE-level detections.
 
+#### scMPRA TSV format, version 2
+
+This section defines the file format on its own terms, independent of any
+software that reads or writes it. Two kinds of table use it: MPRA count tables
+(read-wise or UMI-wise, columns as listed above) and coarse reporter tables
+(columns `rep_id`, `cell_bc`, `cre_id`).
+
+A conforming file satisfies every statement below.
+
+1. **Text.** The file is UTF-8 text in which every line ends with a line feed.
+   No line is empty. The file as a whole may be gzip-compressed.
+2. **Structure.** The file is a preamble of zero or more lines, followed by
+   one header line, followed by zero or more record lines.
+3. **Preamble.** Every preamble line begins with `#`, and is one of:
+   1. a *directive*, of the form `##key=value`, where `key` matches
+      `[A-Za-z][A-Za-z0-9_.-]*` and `value` is the remainder of the line;
+   2. a *comment*, which is any other line beginning with `#`.
+
+   No key occurs in more than one directive. Comments carry no meaning.
+4. **Version.** The directive `##scmpra-version=2` identifies this version of
+   the format. It is optional. When present, it is the first line of the file.
+5. **Reserved keys.** Keys beginning with `scmpra-` are reserved for this
+   specification; version 2 defines only `scmpra-version`. A directive with
+   any other key is application-defined and does not alter the meaning of the
+   table.
+6. **Header.** The header is the first line that does not begin with `#`. It
+   consists of column names separated by single tab characters. Each name is
+   one defined for the table, and no name occurs twice.
+7. **Records.** Every line after the header is a record. A record has exactly
+   as many tab-separated fields as the header has column names, and does not
+   begin with `#`.
+8. **Fields.** A field is literal text. There is no quoting and no escaping,
+   so a field cannot contain a tab or a line feed, and characters such as `#`
+   and `"` within a field are ordinary data. An empty field denotes a missing
+   value; no other text does.
+9. **Versioning.** A change that alters the meaning of any file conforming to
+   this version is made only under a new version number.
+
+```
+##scmpra-version=2
+##note=an application-defined directive
+# a comment
+cell_bc	rep_id	cre_id	cell_type	mpra_bc	mpra_umis
+AAACCCAT	R1	peak#12	K562	ACGTACGT	3
+```
+
 (Though MPRA barcodes cannot be modeled individually, its undersierable to sum across to remove them : since this would inflate strength estimates of CREs with more MPRA barcodes)
 
 Simulated UMI-wise data doesn't currently require cell barcode. 
