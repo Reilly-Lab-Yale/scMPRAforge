@@ -7839,7 +7839,7 @@ class de_novo_simulation:
         testd=hypod/test_type
 
         if not testd.is_dir():
-            raise FileNotFoundError(f"Could not find test {test_type} for hypothesis set \'{name}\'.")
+            raise FileNotFoundError(f"Could not find test {test_type} for hypothesis set \'{hypothesis_set_name}\'.")
 
         index=int(index)
         if index<0 or index>self.get_state_field("n_sims")-1:
