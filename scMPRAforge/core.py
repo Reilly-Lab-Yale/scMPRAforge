@@ -4129,8 +4129,9 @@ class ortho:
             for ct, entry in wp.by_cell_type.items():
                 model = _to_plain(self.by_cell_type.model[ct])
                 design = _to_plain(self.by_cell_type_design[ct])
-                blk = _pack_model_block(model, entry)
+                blk = _pack_model_block(model, entry, include_cov_nb=True)
                 blk["model_type"] = design.get("model_type", "contrastable")
+                blk["base_level"] = str(design["reference"])
                 by_ct[str(ct)] = blk
 
         by_cr = {}
@@ -4140,8 +4141,9 @@ class ortho:
             for cr, entry in wp.by_cre.items():
                 model = _to_plain(self.by_cre.model[cr])
                 design = _to_plain(self.by_cre_design[cr])
-                blk = _pack_model_block(model, entry)
+                blk = _pack_model_block(model, entry, include_cov_nb=True)
                 blk["model_type"] = design.get("model_type", "contrastable")
+                blk["base_level"] = str(design["reference"])
                 by_cr[str(cr)] = blk
 
         return {"by_cell_type": by_ct, "by_cre": by_cr}
@@ -6391,163 +6393,76 @@ def _build_wald_precomp_for_subset(
         debug_msg=debug_msg,
     )
 
-def _wald_by_celltype_row(row: dict, bundle: dict):
-    ct  = row["comparison_cell_type"]
-    cre = row["comparison_CRE"]
-    blk = bundle["by_cell_type"].get(ct)
+def _wald_na(msg):
+    return {"test_statistic": np.nan, "p_value": np.nan, "fold_change": np.nan,
+            "flattened": False, "wald_debug": msg}
 
-    if blk is None:
-        return {
-            "test_statistic": np.nan,
-            "p_value": np.nan,
-            "fold_change": np.nan,
-            "flattened": False,
-            "wald_debug": "no precomp block for cell_type",
-        }
 
-    if blk.get("model_type") == "nonstandard_reference":
-        return {
-            "test_statistic": np.nan,
-            "p_value": np.nan,
-            "fold_change": np.nan,
-            "flattened": False,
-            "wald_debug": "nonstandard_reference -- contrasts not comparable",
-        }
+def _wald_contrast(blk, factor, comp, ref):
+    """
+    Wald test of H0: log mu(comp) = log mu(ref) within one treatment-coded
+    model, i.e. the contrast beta_comp - beta_ref = 0, with
+    Var = Var(beta_comp) + Var(beta_ref) - 2 Cov(beta_comp, beta_ref).
 
+    The level the model absorbed into its intercept (blk["base_level"]) has
+    coefficient 0 by construction, so a test against it reduces to beta/se.
+    The statistic does not depend on which level is the base: refitting with
+    another base changes every beta but not their differences or the
+    variance of a difference.
+    """
+    if blk.get("model_type") == "simulation_only":
+        return _wald_na("simulation_only model -- one level, nothing to contrast")
     debug_base = blk.get("debug_msg", "ok")
+    if str(comp) == str(ref):
+        return {"test_statistic": 0.0, "p_value": 1.0, "fold_change": 1.0,
+                "flattened": False, "wald_debug": debug_base}
 
-    if cre == "reference":
-        return {
-            "test_statistic": 0.0,
-            "p_value": 1.0,
-            "fold_change": 1.0,
-            "flattened": False,
-            "wald_debug": debug_base,
-        }
+    names, xmu, cov = blk["xmu_names"], np.asarray(blk["xmu"]), blk.get("cov_nb")
+    assert cov is not None, "bundle lacks cov_nb; build it with make_wald_eval_bundle()"
+    cov = np.asarray(cov)
+    assert cov.shape == (len(xmu), len(xmu)), f"cov_nb {cov.shape} vs {len(xmu)} coefficients"
 
-    col = find_treatment_column(blk["xmu_names"], "cre_id", cre)
-    if col is None:
-        return {
-            "test_statistic": np.nan,
-            "p_value": np.nan,
-            "fold_change": np.nan,
-            "flattened": False,
-            "wald_debug": f"no contrast term for {cre}",
-        }
+    c = np.zeros(len(xmu))
+    for level, sign in ((comp, 1.0), (ref, -1.0)):
+        if str(level) == blk["base_level"]:
+            continue                                    # intercept level: coefficient 0
+        col = find_treatment_column(names, factor, str(level))
+        if col is None:
+            return _wald_na(f"{debug_base}; {factor} level {level} not in this model")
+        c[names.index(col)] += sign
 
-    j    = blk["xmu_names"].index(col)
-    beta = float(blk["xmu"][j])
-    se   = float(blk["se_x_mu"][j])
+    est = float(c @ xmu)
+    var = float(c @ cov @ c)
+    if not np.isfinite(var):
+        return _wald_na(f"{debug_base}; non-finite variance for {comp} vs {ref}")
+    if var <= 0.0:
+        return _wald_na(f"{debug_base}; non-positive variance for {comp} vs {ref}")
 
-    # sanity / failure modes
-    if not np.isfinite(se):
-        return {
-            "test_statistic": np.nan,
-            "p_value": np.nan,
-            "fold_change": np.nan,
-            "flattened": False,
-            "wald_debug": f"{debug_base}; non-finite se for {cre}",
-        }
-
-    if se == 0.0:
-        return {
-            "test_statistic": np.nan,
-            "p_value": np.nan,
-            "fold_change": 1.0,
-            "flattened": False,
-            "wald_debug": f"{debug_base}; se==0 for {cre}",
-        }
-
-
-    z = beta / se
+    z = est / np.sqrt(var)
     eps = np.finfo(float).tiny  # ~1e-308
-    p = max(chi2.sf(z*z, 1) , eps) # survival function instead of cdf should be more stable with regard to tiny values
+    p = max(chi2.sf(z * z, 1), eps)  # sf is stabler than 1 - cdf for tiny p
+    return {"test_statistic": z, "p_value": p, "fold_change": float(np.exp(est)),
+            "flattened": False, "wald_debug": debug_base}
 
-    return {
-        "test_statistic": z,
-        "p_value": p,
-        "fold_change": float(np.exp(beta)),
-        "flattened": False,
-        "wald_debug": debug_base,
-    }
+
+def _wald_by_celltype_row(row: dict, bundle: dict):
+    """Two CREs in one cell type: comparison_CRE vs reference_CRE."""
+    blk = bundle["by_cell_type"].get(row["comparison_cell_type"])
+    if blk is None:
+        return _wald_na("no precomp block for cell_type")
+    ref = row.get("reference_CRE")
+    ref = "reference" if pd.isna(ref) else ref
+    return _wald_contrast(blk, "cre_id", row["comparison_CRE"], ref)
+
 
 def _wald_by_cre_row(row: dict, bundle: dict):
-    cre = row["comparison_CRE"]
-    ct  = row["comparison_cell_type"]
-    blk = bundle["by_cre"].get(cre)
-
+    """One CRE in two cell types: comparison_cell_type vs reference_cell_type."""
+    blk = bundle["by_cre"].get(row["comparison_CRE"])
     if blk is None:
-        return {
-            "test_statistic": np.nan,
-            "p_value": np.nan,
-            "fold_change": np.nan,
-            "flattened": False,
-            "wald_debug": "no precomp block for cre",
-        }
-
-    if blk.get("model_type") == "nonstandard_reference":
-        return {
-            "test_statistic": np.nan,
-            "p_value": np.nan,
-            "fold_change": np.nan,
-            "flattened": False,
-            "wald_debug": "nonstandard_reference -- contrasts not comparable",
-        }
-
-    debug_base = blk.get("debug_msg", "ok")
-
-    if ct == "reference":
-        return {
-            "test_statistic": 0.0,
-            "p_value": 1.0,
-            "fold_change": 1.0,
-            "flattened": False,
-            "wald_debug": debug_base,
-        }
-
-    col = find_treatment_column(blk["xmu_names"], "cell_type", ct)
-    if col is None:
-        return {
-            "test_statistic": np.nan,
-            "p_value": np.nan,
-            "fold_change": np.nan,
-            "flattened": False,
-            "wald_debug": f"no contrast term for {ct}",
-        }
-
-    j    = blk["xmu_names"].index(col)
-    beta = float(blk["xmu"][j])
-    se   = float(blk["se_x_mu"][j])
-
-    if not np.isfinite(se):
-        return {
-            "test_statistic": np.nan,
-            "p_value": np.nan,
-            "fold_change": np.nan,
-            "flattened": False,
-            "wald_debug": f"{debug_base}; non-finite se for {ct}",
-        }
-
-    if se == 0.0:
-        return {
-            "test_statistic": np.nan,
-            "p_value": np.nan,
-            "fold_change": np.nan,
-            "flattened": False,
-            "wald_debug": f"{debug_base}; se==0 for {ct}",
-        }
-
-    z = beta / se
-    eps = np.finfo(float).tiny  # ~1e-308
-    p = max(chi2.sf(z*z, 1) , eps) # survival function instead of cdf should be more stable with regard to tiny values
-
-    return {
-        "test_statistic": z,
-        "p_value": p,
-        "fold_change": float(np.exp(beta)),
-        "flattened": False,
-        "wald_debug": debug_base,
-    }
+        return _wald_na("no precomp block for cre")
+    ref = row.get("reference_cell_type")
+    ref = "reference" if pd.isna(ref) else ref
+    return _wald_contrast(blk, "cell_type", row["comparison_cell_type"], ref)
 
 def _wald_row_fn(row: dict, bundle: dict):
     ref_ct  = row.get("reference_cell_type")
