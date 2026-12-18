@@ -5,12 +5,14 @@ The 5x5 ground truth shuffles fitted activities independently per cell type
 and sets 70% of (CRE, cell type) entries to the negative-control baseline, so
 each pair is active with probability 0.3 independently across cell types. Two
 cell types of one CRE then differ with probability 1 - 0.7^2 = 0.51, which is
-the prevalence of this benchmark. No new simulation is needed: this script adds
-a by-CRE hypothesis set (each CRE, each cell type against the reference cell
-type) to the same sims and runs the count tests on it.
+the prevalence of this benchmark, for any pair of cell types. No new simulation
+is needed: this script adds a by-CRE hypothesis set (each CRE, every unordered
+pair of cell types) to the same sims and runs the count tests on it. All pairs,
+not pairs against one cell type: which cell type a by-CRE model absorbs into
+its intercept is a parameterisation, not a biological reference.
 
-Wald is not run: it needs by-CRE model fits, and the 5x5 sims were fit
-by-cell-type only.
+Wald needs by-CRE model fits, which the 5x5 sims lack; ct_specificity_wald.py
+fits them on a copy and appends Wald to the same TSVs.
 
 Writes, per dataset:
     <ds>/output/<ds>_5x5_ctspec_summary.tsv  auROC/auPRC per test x replicate
@@ -29,7 +31,7 @@ from dask.distributed import Client, LocalCluster
 SIM_ROOT = Path("/nfs/roberts/project/pi_skr2/shared/tabula_data_new/simulated")
 N_GT_DRAWS = 5
 N_SIMS_PER_DRAW = 5
-HYPOTHESIS_SET = "hs_ct_spec"
+HYPOTHESIS_SET = "hs_ct_spec_pairs"
 ALPHA = 0.05
 
 # Same reporter and replicate settings as add_counts_tests.py / add_ttest.py,
@@ -46,18 +48,25 @@ def add_hypotheses(sim):
         print(f"    {HYPOTHESIS_SET} already present", flush=True)
         return
     example = scm.scMPRA_data.from_parquet(sim.scmpradatp / "0.scmpra")
-    hs = scm.make_all_by_cre_hypotheses(counts=example, reference_cell_type="reference")
-    df = hs.to_dataframe()
-    # By-CRE rows only: same CRE on both sides, reference cell type on the right.
+    cts = sorted(example.get_data(include_missing=False, columns=["cell_type"])["cell_type"]
+                 .astype(str).unique())
+    # One by-CRE set per cell type as the second member, then keep each
+    # unordered pair once (comparison sorts after reference).
+    frames = [scm.make_all_by_cre_hypotheses(counts=example, reference_cell_type=ct).to_dataframe()
+              for ct in cts]
+    df = pd.concat(frames, ignore_index=True)
+    df = df[df["comparison_cell_type"].astype(str) > df["reference_cell_type"].astype(str)]
+    df = df.reset_index(drop=True)
     assert len(df), "no by-CRE hypotheses built"
     assert (df["comparison_CRE"] == df["reference_CRE"]).all(), "a row compares two CREs"
-    assert (df["reference_cell_type"] == "reference").all(), \
-        f"reference cell types: {sorted(df['reference_cell_type'].unique())}"
-    assert not (df["comparison_cell_type"] == "reference").any(), "reference vs itself"
-    n_ct = df["comparison_cell_type"].nunique()
-    print(f"    {len(df)} hypotheses, {df['comparison_CRE'].nunique()} CREs x {n_ct} cell types",
-          flush=True)
-    sim.add_hypothesis_set(HYPOTHESIS_SET, hs)
+    key = df[["comparison_CRE", "comparison_cell_type", "reference_cell_type"]].astype(str)
+    assert not key.duplicated().any(), "a pair appears twice"
+    n_pairs = len(cts) * (len(cts) - 1) // 2
+    per_cre = df.groupby("comparison_CRE").size()
+    assert per_cre.max() <= n_pairs, f"{per_cre.max()} pairs for one CRE, max {n_pairs}"
+    print(f"    {len(df)} hypotheses: {per_cre.size} CREs, {len(cts)} cell types, "
+          f"{n_pairs} pairs each (median {int(per_cre.median())} present)", flush=True)
+    sim.add_hypothesis_set(HYPOTHESIS_SET, scm.HypothesisSet.from_dataframe(df))
     sim.save()
 
 
