@@ -1,11 +1,10 @@
 #!/bin/bash
-#SBATCH -p priority_gpu
-#SBATCH --gpus=h100:1
+#SBATCH -p priority
 #SBATCH --exclude=a1127u42n01
 #SBATCH -A prio_skr2
 #SBATCH -c 4
 #SBATCH --mem=128G
-#SBATCH -t 4:00:00
+#SBATCH -t 10:00:00
 #SBATCH -J cohen_5x5_wald
 #SBATCH -o slurm-%j.out
 #SBATCH -e slurm-%j.err

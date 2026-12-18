@@ -1,6 +1,5 @@
 #!/bin/bash
-#SBATCH -p priority_gpu
-#SBATCH --gpus=h100:1
+#SBATCH -p priority
 #SBATCH --exclude=a1127u42n01
 #SBATCH -A prio_skr2
 #SBATCH -c 4

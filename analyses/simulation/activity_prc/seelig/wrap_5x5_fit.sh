@@ -1,7 +1,6 @@
 #!/bin/bash
-#SBATCH -p priority_gpu
+#SBATCH -p priority
 #SBATCH -A prio_skr2
-#SBATCH --gpus=h200:1
 #SBATCH -c 8
 #SBATCH --mem=256G
 #SBATCH -t 2-00:00:00
