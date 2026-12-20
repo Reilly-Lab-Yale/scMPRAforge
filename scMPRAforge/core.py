@@ -8699,7 +8699,7 @@ def volcano(results: "ResultSet", title = None, bh_thresh=0.05, fc_thresh=1.0):
     plt.tight_layout()
     plt.show()
 
-def one_library_replicate(root,min,max,client,flatten_overtransfection,bound,n_cres,minP,n_sims,cell_type="reference"):
+def one_library_replicate(root,min,max,client,flatten_overtransfection,bound,n_cres,minP,n_sims,cell_type="reference",make_library=None):
     """
     TODO: see if we can move to .utils
     Notebook helper function.
@@ -8712,6 +8712,11 @@ def one_library_replicate(root,min,max,client,flatten_overtransfection,bound,n_c
         Label for the simulated cell type in the ground truth and
         cells_per_cell_type. Must match the index of bound.cells_per_cell_type.
         Defaults to "reference" for backwards compatibility.
+    make_library : callable or None
+        Builds one library table (cre_id, mpra_bc, abundance) from the
+        ground truth's cre_id Series, e.g. with abundances from library DNA
+        counts. None draws libraries with simulate_library from
+        bound.library_model.
     """
     #create ground truth dataframe
     rng = np.random.default_rng()
@@ -8723,9 +8728,12 @@ def one_library_replicate(root,min,max,client,flatten_overtransfection,bound,n_c
     gt_df["cell_type"]=cell_type
 
     # simulate libraries
-    libraries=[simulate_library(CREs=gt_df["cre_id"],
-                 library_model=bound.library_model)
-                 for i in range(n_sims)]
+    if make_library is None:
+        libraries=[simulate_library(CREs=gt_df["cre_id"],
+                     library_model=bound.library_model)
+                     for i in range(n_sims)]
+    else:
+        libraries=[make_library(gt_df["cre_id"]) for i in range(n_sims)]
     
     #initalize the simulated replicate
     name=uuid.uuid4().hex[:8]
