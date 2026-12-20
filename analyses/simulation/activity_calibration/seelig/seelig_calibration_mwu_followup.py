@@ -51,6 +51,17 @@ OUTPUT_DIR.mkdir(exist_ok=True)
 SIM_DATE = "2026-04-10"
 SIM_DIR = DATA_ROOT / "simulated" / f"{SIM_DATE}_seelig_cal"
 
+# Optional second argument "yin-dnalib": library abundances from the R1-MPRA
+# DNA counts and delivery calibrated to the observed data
+# (analyses/simulation/dnalib), with its own sim directory and output names.
+VARIANT = sys.argv[2] if len(sys.argv) > 2 else None
+assert VARIANT in (None, "yin-dnalib"), f"unknown variant {VARIANT}"
+TAG = VARIANT or "seelig"
+if VARIANT:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dnalib"))
+    import yin_dnalib as ydl
+    SIM_DIR = DATA_ROOT / "simulated" / f"{VARIANT}_cal"
+
 CELL_TYPES = sorted(scm.SEELIG_BOUNDS.cells_per_cell_type.index.tolist())
 
 HIST_BINS = 25
@@ -159,7 +170,7 @@ def phase_plot(client):
     rows = []
     for ct, v in pvals_deflated.items():
         rows.append(pd.DataFrame({"cell_type": ct, "p_value": v}))
-    out_path = OUTPUT_DIR / "seelig_null_pvals_mwu_deflated.parquet"
+    out_path = OUTPUT_DIR / f"{TAG}_null_pvals_mwu_deflated.parquet"
     pd.concat(rows, ignore_index=True).to_parquet(out_path)
     print(f"Saved: {out_path}", flush=True)
 
@@ -173,7 +184,7 @@ def phase_plot(client):
     cols = ["cell_type", "condition", "n", "fpr", "fpr_lo", "fpr_hi",
             "ks_d", "ks_p"]
     summary = summary[cols]
-    summary_path = OUTPUT_DIR / "seelig_null_summary_mwu.parquet"
+    summary_path = OUTPUT_DIR / f"{TAG}_null_summary_mwu.parquet"
     summary.to_parquet(summary_path)
     print(f"Saved: {summary_path}", flush=True)
     print(summary.to_string(index=False), flush=True)
@@ -231,7 +242,7 @@ def phase_plot(client):
         fontsize=12, y=1.005,
     )
     plt.tight_layout()
-    svg_path = OUTPUT_DIR / "seelig_calibration_mwu_deflated.svg"
+    svg_path = OUTPUT_DIR / f"{TAG}_calibration_mwu_deflated.svg"
     fig.savefig(svg_path, format="svg", bbox_inches="tight")
     print(f"Saved: {svg_path}", flush=True)
 

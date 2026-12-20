@@ -57,6 +57,17 @@ OUTPUT_DIR.mkdir(exist_ok=True)
 SIM_DATE = "2026-04-10"
 SIM_DIR = DATA_ROOT / "simulated" / f"{SIM_DATE}_seelig_cal"
 
+# Optional second argument "yin-dnalib": library abundances from the R1-MPRA
+# DNA counts and delivery calibrated to the observed data
+# (analyses/simulation/dnalib), with its own sim directory and output names.
+VARIANT = sys.argv[2] if len(sys.argv) > 2 else None
+assert VARIANT in (None, "yin-dnalib"), f"unknown variant {VARIANT}"
+TAG = VARIANT or "seelig"
+if VARIANT:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dnalib"))
+    import yin_dnalib as ydl
+    SIM_DIR = DATA_ROOT / "simulated" / f"{VARIANT}_cal"
+
 # n_cres per cell type comes from the canonical CM phantom ortho (same as
 # the seelig power script).
 ORTHO_DIR = DATA_ROOT / "seelig" / "seelig_cm_nb_phantom"
@@ -66,7 +77,8 @@ CELL_TYPES = sorted(_params.nb.keys())
 N_CRES_PER_CT = {ct: len(_params.nb[ct]) for ct in CELL_TYPES}
 del _params
 
-MINP = scm.SEELIG_BOUNDS.reference_activity
+BASE_BOUNDS = ydl.dnalib_bound(scm.SEELIG_BOUNDS) if VARIANT else scm.SEELIG_BOUNDS
+MINP = BASE_BOUNDS.reference_activity
 N_LIBRARY_REPS = 156
 N_SIMS = 5
 N_BOOTSTRAP = 1000
@@ -92,7 +104,7 @@ def phase_simulate(client):
     for cell_type in CELL_TYPES:
         print(f"\n=== {cell_type} ===", flush=True)
 
-        bound_ct = scm.SEELIG_BOUNDS.copy()
+        bound_ct = BASE_BOUNDS.copy()
         bound_ct.cells_per_cell_type = (
             scm.SEELIG_BOUNDS.cells_per_cell_type.loc[[cell_type]]
         )
@@ -117,13 +129,16 @@ def phase_simulate(client):
             names = [f"synthcre_{j}" for j in range(n_cres - 1)] + ["reference"]
             gt_df = pd.DataFrame({"cre_id": names, "mu": MINP,
                                   "cell_type": cell_type})
-            libraries = [
-                scm.simulate_library(
-                    CREs=pd.Series(names),
-                    library_model=scm.SEELIG_BOUNDS.library_model,
-                )
-                for _ in range(N_SIMS)
-            ]
+            if VARIANT:
+                libraries = [ydl.make_library(pd.Series(names)) for _ in range(N_SIMS)]
+            else:
+                libraries = [
+                    scm.simulate_library(
+                        CREs=pd.Series(names),
+                        library_model=scm.SEELIG_BOUNDS.library_model,
+                    )
+                    for _ in range(N_SIMS)
+                ]
             sim = scm.de_novo_simulation(
                 location=ct_dir,
                 name=f"sim_{uuid.uuid4().hex[:8]}",
@@ -250,7 +265,7 @@ def phase_plot(client):
     rows = []
     for ct, v in pvals_deflated.items():
         rows.append(pd.DataFrame({"cell_type": ct, "p_value": v}))
-    out_path = OUTPUT_DIR / "seelig_null_pvals_deflated.parquet"
+    out_path = OUTPUT_DIR / f"{TAG}_null_pvals_deflated.parquet"
     pd.concat(rows, ignore_index=True).to_parquet(out_path)
     print(f"Saved: {out_path}", flush=True)
 
@@ -264,7 +279,7 @@ def phase_plot(client):
     cols = ["cell_type", "condition", "n", "fpr", "fpr_lo", "fpr_hi",
             "ks_d", "ks_d_lo", "ks_d_hi", "ks_p"]
     summary = summary[cols]
-    summary_path = OUTPUT_DIR / "seelig_null_summary.parquet"
+    summary_path = OUTPUT_DIR / f"{TAG}_null_summary.parquet"
     summary.to_parquet(summary_path)
     print(f"Saved: {summary_path}", flush=True)
     print(summary.to_string(index=False), flush=True)
@@ -329,7 +344,7 @@ def phase_plot(client):
         fontsize=12, y=1.005,
     )
     plt.tight_layout()
-    svg_path = OUTPUT_DIR / "seelig_calibration_ttest_deflated.svg"
+    svg_path = OUTPUT_DIR / f"{TAG}_calibration_ttest_deflated.svg"
     fig.savefig(svg_path, format="svg", bbox_inches="tight")
     print(f"Saved: {svg_path}", flush=True)
 

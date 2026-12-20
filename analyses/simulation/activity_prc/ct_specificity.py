@@ -40,6 +40,8 @@ DATASETS = {
     "shendure": {"prefix": "shendure_5x5_activity", "has_reporter": True, "has_replicates": True},
     "cohen": {"prefix": "cohen_5x5_activity", "has_reporter": True, "has_replicates": True},
     "seelig": {"prefix": "seelig_5x5_activity", "has_reporter": False, "has_replicates": False},
+    # Yin et al. with DNA library abundances and calibrated delivery (analyses/simulation/dnalib)
+    "yin-dnalib": {"prefix": "yin-dnalib_5x5_activity", "has_reporter": False, "has_replicates": False},
 }
 
 

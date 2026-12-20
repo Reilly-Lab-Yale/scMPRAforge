@@ -33,6 +33,12 @@ DATASETS = {
         "prefix": "seelig_5x5_activity",
         "has_reporter": False,
     },
+    # Yin et al. with DNA library abundances and calibrated delivery
+    # (analyses/simulation/dnalib)
+    "yin-dnalib": {
+        "prefix": "yin-dnalib_5x5_activity",
+        "has_reporter": False,
+    },
 }
 
 

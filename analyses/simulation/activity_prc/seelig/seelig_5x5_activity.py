@@ -37,9 +37,21 @@ SIM_ROOT = Path("/nfs/roberts/project/pi_skr2/shared/tabula_data_new/simulated")
 ORTHO_DIR = DATA_ROOT / "seelig"
 ORTHO_NAME = "seelig_cm_moib_nb_phantom"
 
+# Optional second argument "yin-dnalib": library abundances from the R1-MPRA
+# DNA counts and delivery calibrated to the observed data
+# (analyses/simulation/dnalib). Same ground-truth draws and seeds as the default
+# run, so the two differ only in library, delivery and activity scale. No model
+# fit or Wald: Yin et al. carries no Wald in the benchmark.
+VARIANT = sys.argv[2] if len(sys.argv) > 2 else None
+assert VARIANT in (None, "yin-dnalib"), f"unknown variant {VARIANT}"
+PREFIX = "yin-dnalib_5x5_activity" if VARIANT else "seelig_5x5_activity"
+if VARIANT:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dnalib"))
+    import yin_dnalib as ydl
+
 
 def sim_name(gt_idx):
-    return f"seelig_5x5_activity_gt{gt_idx}"
+    return f"{PREFIX}_gt{gt_idx}"
 
 
 # ---------------------------------------------------------------------------
@@ -76,6 +88,11 @@ def phase_create(client):
     num_cell_types = len(gt_cell_type["cell_type"].unique())
 
     minP = scm.SEELIG_BOUNDS.reference_activity
+    if VARIANT:
+        scale = ydl.calibration()["activity_scale"]
+        real_means = real_means * scale
+        minP = minP * scale
+        print(f"{VARIANT}: activities x {scale:.4f}, minP {minP:.4f}", flush=True)
 
     # NB bounds -- splice in zero-valued zi from ZINB bounds for rep structure
     # Seelig has only 1 biological replicate (R1)
@@ -124,16 +141,26 @@ def phase_create(client):
         )
 
         # Seelig has a fixed-count library (5 barcodes per CRE)
-        libraries = [
-            scm.simulate_library(
-                CREs=final_gt["cre_id"],
-                library_model=scm.SEELIG_BOUNDS.library_model,
-                reference_pooling=scm.SEELIG_BOUNDS.n_negative_controls,
-            )
-            for _ in range(N_SIMS_PER_DRAW)
-        ]
-
-        bound = bound_template.copy()
+        if VARIANT:
+            libraries = [
+                ydl.make_library(
+                    final_gt["cre_id"],
+                    reference_pooling=scm.SEELIG_BOUNDS.n_negative_controls,
+                    rng=np.random.default_rng(gt_idx * 3000 + 1 + rep),
+                )
+                for rep in range(N_SIMS_PER_DRAW)
+            ]
+            bound = ydl.dnalib_bound(bound_template)
+        else:
+            libraries = [
+                scm.simulate_library(
+                    CREs=final_gt["cre_id"],
+                    library_model=scm.SEELIG_BOUNDS.library_model,
+                    reference_pooling=scm.SEELIG_BOUNDS.n_negative_controls,
+                )
+                for _ in range(N_SIMS_PER_DRAW)
+            ]
+            bound = bound_template.copy()
 
         sim = scm.de_novo_simulation(
             location=SIM_ROOT,
@@ -227,9 +254,10 @@ def phase_test(client):
         sim.add_hypothesis_set("hs_all_ct", hs_all_ct)
         sim.save()
 
-        sim.wald("hs_all_ct", cov_method="auto")
-        sim.save()
-        print(f"GT draw {gt_idx}: wald done.", flush=True)
+        if not VARIANT:
+            sim.wald("hs_all_ct", cov_method="auto")
+            sim.save()
+            print(f"GT draw {gt_idx}: wald done.", flush=True)
 
         sim.mwu("hs_all_ct", has_reporter=False)
         sim.save()
@@ -261,10 +289,11 @@ def phase_metrics(client):
         flush=True,
     )
 
-    outdir = Path(__file__).parent / "output"
+    # yin-dnalib results sit beside the add-on scripts' (activity_prc/yin-dnalib/output)
+    outdir = (Path(__file__).resolve().parents[1] / VARIANT / "output") if VARIANT else (Path(__file__).parent / "output")
     outdir.mkdir(exist_ok=True)
-    combined.to_csv(outdir / "seelig_5x5_activity_summary.tsv", sep="\t", index=False)
-    print(f"\nSaved to {outdir / 'seelig_5x5_activity_summary.tsv'}", flush=True)
+    combined.to_csv(outdir / f"{PREFIX}_summary.tsv", sep="\t", index=False)
+    print(f"\nSaved to {outdir / f'{PREFIX}_summary.tsv'}", flush=True)
 
 
 # ---------------------------------------------------------------------------

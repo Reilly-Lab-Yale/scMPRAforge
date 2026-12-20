@@ -64,6 +64,18 @@ OUTPUT_DIR.mkdir(exist_ok=True)
 SIM_DATE = "2026-08-17"
 SIM_DIR = DATA_ROOT / "simulated" / f"{SIM_DATE}_seelig_pow"
 
+# Optional second argument "yin-dnalib": library abundances from the R1-MPRA
+# DNA counts and delivery calibrated to the observed data
+# (analyses/simulation/dnalib), with its own sim directory; outputs carry the
+# variant name where the default run's carry SIM_DATE.
+VARIANT = sys.argv[2] if len(sys.argv) > 2 else None
+assert VARIANT in (None, "yin-dnalib"), f"unknown variant {VARIANT}"
+TAG = VARIANT or SIM_DATE
+if VARIANT:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dnalib"))
+    import yin_dnalib as ydl
+    SIM_DIR = DATA_ROOT / "simulated" / f"{VARIANT}_pow"
+
 # {t-test, MWU} x {deflated}, as (test directory, method, reporter). Yin ran no
 # transfection reporter, so the +reporter arms that Shendure carries have no
 # counterpart and are omitted. Aggregates are written per arm with SIM_DATE in
@@ -89,9 +101,10 @@ assert all(N_CRES_PER_CT[ct] > 1 for ct in CELL_TYPES), (
     f"a cell type has too few CREs to hold out a reference: {N_CRES_PER_CT}"
 )
 
-MINP = scm.SEELIG_BOUNDS.reference_activity
+BASE_BOUNDS = ydl.dnalib_bound(scm.SEELIG_BOUNDS) if VARIANT else scm.SEELIG_BOUNDS
+MINP = BASE_BOUNDS.reference_activity
 MAX_ACTIVITY = 4.0 * MINP
-MIN_ACTIVITY = scm.SEELIG_BOUNDS.min_mpra_umi
+MIN_ACTIVITY = BASE_BOUNDS.min_mpra_umi
 N_LIBRARY_REPS = 156
 N_SIMS = 5
 
@@ -142,7 +155,7 @@ def phase_simulate(client):
     for cell_type in CELL_TYPES:
         print(f"\n=== {cell_type} ===", flush=True)
 
-        bound_ct = scm.SEELIG_BOUNDS.copy()
+        bound_ct = BASE_BOUNDS.copy()
         bound_ct.cells_per_cell_type = (
             scm.SEELIG_BOUNDS.cells_per_cell_type.loc[[cell_type]]
         )
@@ -186,6 +199,7 @@ def phase_simulate(client):
                 max=MAX_ACTIVITY,
                 minP=MINP,
                 cell_type=cell_type,
+                make_library=ydl.make_library if VARIANT else None,
             )
             sims_ct.append(sim)
 
@@ -298,7 +312,7 @@ def phase_plot(client):
             f"{arm}: cell types in aggregate {sorted(set(combined['cell_type']))} "
             f"do not match {CELL_TYPES}"
         )
-        out_path = OUTPUT_DIR / f"power_df_{arm}_{SIM_DATE}.parquet"
+        out_path = OUTPUT_DIR / f"power_df_{arm}_{TAG}.parquet"
         combined.to_parquet(out_path)
         print(f"Saved: {out_path} ({len(combined):,} rows)", flush=True)
 
@@ -379,7 +393,7 @@ def phase_plot(client):
         fontsize=12,
     )
     plt.tight_layout()
-    svg_path = OUTPUT_DIR / f"power_arm_comparison_{SIM_DATE}.svg"
+    svg_path = OUTPUT_DIR / f"power_arm_comparison_{TAG}.svg"
     fig.savefig(svg_path, format="svg", bbox_inches="tight")
     print(f"Saved: {svg_path}", flush=True)
 
