@@ -118,6 +118,7 @@ from .utils import one_versus_all, find_treatment_column
 from .utils import generate_barcodes, sample_from_library
 from .utils import alpha_for_expected_groups, sample_crp_groups, _plot_test_bars
 from .utils import pow_curve
+from .utils import deliveries_from_distinct, collision_rate
 
 
 logger = logging.getLogger("scMPRAforge")
@@ -1371,7 +1372,7 @@ class Bounds:
         tfection = td_raw.groupby(["rep_id","cell_bc"])["mpra_bc"].nunique().reset_index()
         tfection = _to_pandas_df(tfection).rename({"mpra_bc":"unique_mpra_bc"}, axis=1)
         observed = tfection["unique_mpra_bc"]
-        tfection["tot_plasmid"] = np.log(1-observed/ret.total_uniq_mpra_bc)/np.log((ret.total_uniq_mpra_bc-1)/ret.total_uniq_mpra_bc)
+        tfection["tot_plasmid"] = deliveries_from_distinct(observed, ret.total_uniq_mpra_bc)
         total_tfection = tfection['tot_plasmid'].sum()
         excess = total_tfection - tfection["unique_mpra_bc"].sum()
         logger.info(f"Computed a total of {excess} estimated collision events, out of a total of {total_tfection}, or {excess/total_tfection*100}%")

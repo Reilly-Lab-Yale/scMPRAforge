@@ -273,6 +273,57 @@ def find_treatment_column(xmu_names: list[str], factor: str, level: str) -> str 
             return nm
     return None
 
+def deliveries_from_distinct(n_distinct, n_barcodes, abundances=None):
+    """
+    Occupancy estimate of the deliveries K_i behind each cell's D_i distinct
+    MPRA barcodes (Methods, Barcode collisions).
+
+    With abundances=None every one of the n_barcodes library barcodes is
+    equally likely, and E[D | K] = B (1 - (1 - 1/B)^K) inverts in closed form.
+    With abundances (relative library abundance p_b of each barcode, e.g. from
+    library DNA counts), E[D | K] = sum_b 1 - (1 - p_b)^K, which is increasing
+    in K, so each distinct D is solved by bisection. Uniform abundances give
+    the closed form. Skewed libraries repeat abundant barcodes more often, so
+    the uniform estimate undercounts deliveries there.
+
+    Returns a float array of K_hat, one per entry of n_distinct.
+    """
+    d = np.asarray(n_distinct, dtype=float)
+    if abundances is None:
+        b = float(n_barcodes)
+        assert (d < b).all(), f"a cell holds all {b:.0f} barcodes; estimator undefined"
+        return np.log1p(-d / b) / np.log1p(-1.0 / b)
+    p = np.asarray(abundances, dtype=float)
+    p = p[p > 0]
+    assert abs(p.sum() - 1.0) < 1e-6, f"abundances must sum to 1, got {p.sum()}"
+    assert (d < p.size).all(), f"a cell holds all {p.size} barcodes; estimator undefined"
+    log1m = np.log1p(-p)
+
+    def expected_distinct(k):
+        return p.size - np.exp(np.outer(k, log1m)).sum(axis=1)
+
+    out = np.empty(d.shape)
+    for val in np.unique(d):
+        lo, hi = val, max(2.0 * val, 1.0)
+        while expected_distinct(np.array([hi]))[0] < val:
+            hi *= 2.0
+        for _ in range(80):                      # bisection to ~1e-12 relative
+            mid = 0.5 * (lo + hi)
+            if expected_distinct(np.array([mid]))[0] < val:
+                lo = mid
+            else:
+                hi = mid
+        out[d == val] = 0.5 * (lo + hi)
+    return out
+
+
+def collision_rate(n_distinct, n_barcodes, abundances=None):
+    """Fraction of deliveries that repeat a barcode already in the cell,
+    1 - sum D_i / sum K_hat_i (Methods, Eq. collision-rate)."""
+    k = deliveries_from_distinct(n_distinct, n_barcodes, abundances)
+    return 1.0 - float(np.sum(n_distinct)) / float(k.sum())
+
+
 def generate_barcodes(length, count):
     if 4**length < count:
         raise ValueError("Not enough unique barcodes of given length.")
