@@ -1,0 +1,15 @@
+Yin et al.: 760452 observed pairs, 10336 cells, 1345 activity parameters x 2 cell types
+--- yin-copyfit-indep-theta1.6 ---
+  cycle 0: loglik -3484866.149 theta 1.6000 median K 59.00 ridge +2.52e-01
+  cycle 10: loglik -3150246.310 theta 1.6000 median K 70.43 ridge -5.61e-04
+  cycle 20: loglik -3150232.265 theta 1.6000 median K 70.08 ridge +0.00e+00
+  cycle 30: loglik -3150231.913 theta 1.6000 median K 70.03 ridge +0.00e+00
+  cycle 40: loglik -3150231.905 theta 1.6000 median K 70.02 ridge +0.00e+00
+  cycle 50: loglik -3150231.903 theta 1.6000 median K 70.02 ridge +0.00e+00
+  cycle 60: loglik -3150231.902 theta 1.6000 median K 70.02 ridge +0.00e+00
+  cycle 70: loglik -3150231.901 theta 1.6000 median K 70.02 ridge +0.00e+00
+  cycle 80: loglik -3150231.901 theta 1.6000 median K 70.02 ridge +0.00e+00
+  cycle 90: loglik -3150231.901 theta 1.6000 median K 70.02 ridge +0.00e+00
+  done: 97 cycles, converged=True, loglik -3150231.901, theta 1.6000
+{'name': 'yin-copyfit-indep-theta1.6', 'mode': 'indep', 'max_distinct': '', 'theta_fixed': 1.6, 'n_cells': 10336, 'n_obs': 760452, 'loglik': np.float64(-3150231.9006), 'theta': 1.6, 'converged': np.True_, 'n_cycles': 97, 'seconds': 3758.2, 'k_mean': 736.5395, 'k_median': 70.0211, 'k_over_distinct_median': 5.9559, 'mu_reference_HepG2': 0.0125, 'mu_reference_K562': 0.008, 'n_cre_HepG2': 1328, 'slope_HepG2': -0.2712, 'rho_HepG2': -0.2929, 'gap_top_mid_HepG2': 0.0353, 'slope_adj_bulk_HepG2': 0.0027, 'n_cre_K562': 1282, 'slope_K562': -0.2941, 'rho_K562': -0.2817, 'gap_top_mid_K562': -0.4783, 'slope_adj_bulk_K562': -0.0902}
+wrote /Users/mcnoon/tabula-rasa/analyses/model_fitting/copy_number/output/yin-copyfit_summary.tsv

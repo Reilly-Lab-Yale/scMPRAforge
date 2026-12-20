@@ -1,0 +1,17 @@
+generated: 430549 observed pairs, 9731 cells kept (605 dropped with nothing seen), true collision rate 0.0569, seen pairs with >1 copy 0.0842
+--- fit shared on shared-generated data ---
+  cycle 0: loglik -2581363.105 theta 1.0423 median K 92.33 ridge +8.23e-02
+  cycle 10: loglik -2497912.543 theta 1.5998 median K 92.78 ridge -3.31e-03
+  cycle 20: loglik -2497903.576 theta 1.6722 median K 91.21 ridge -1.98e-04
+  cycle 30: loglik -2497903.547 theta 1.6765 median K 91.12 ridge -1.05e-05
+  done: 35 cycles, converged=True, loglik -2497903.546, theta 1.6766
+{'gen': 'shared', 'fit': 'shared', 'moi': 150.0, 'alpha': 1.5, 'seed': 1, 'theta_true': 1.6, 'theta_fit': 1.6766, 'loglik': np.float64(-2497903.5465), 'converged': np.True_, 'n_cycles': 35, 'seconds': 2732.5068, 'n_pairs_scored': 2327, 'log2fc_bias_median': -0.0422, 'log2fc_err_sd': 0.2206, 'slope_err_per_log2dna': -0.0071, 'ci95_coverage': 0.9738, 'k_fit_over_true_median': 0.9925, 'k_log_corr': 0.9783, 'mu_ref_fit_over_true': 1.0323, 'true_collision_rate': 0.0569}
+--- fit indep on shared-generated data ---
+  cycle 0: loglik -2582195.954 theta 1.0619 median K 92.15 ridge +7.66e-02
+  cycle 10: loglik -2498125.923 theta 1.3728 median K 96.02 ridge -2.50e-03
+  cycle 20: loglik -2498118.095 theta 1.4343 median K 94.39 ridge -3.10e-04
+  cycle 30: loglik -2498117.983 theta 1.4417 median K 94.20 ridge -3.47e-05
+  cycle 40: loglik -2498117.982 theta 1.4426 median K 94.18 ridge -3.70e-06
+  done: 41 cycles, converged=True, loglik -2498117.982, theta 1.4426
+{'gen': 'shared', 'fit': 'indep', 'moi': 150.0, 'alpha': 1.5, 'seed': 1, 'theta_true': 1.6, 'theta_fit': 1.4426, 'loglik': np.float64(-2498117.9815), 'converged': np.True_, 'n_cycles': 41, 'seconds': 256.9115, 'n_pairs_scored': 2327, 'log2fc_bias_median': -0.0439, 'log2fc_err_sd': 0.2205, 'slope_err_per_log2dna': -0.0062, 'ci95_coverage': 0.9725, 'k_fit_over_true_median': 1.0223, 'k_log_corr': 0.9783, 'mu_ref_fit_over_true': 1.0032, 'true_collision_rate': 0.0569}
+wrote /Users/mcnoon/tabula-rasa/analyses/model_fitting/copy_number/output/validate_shared_moi150_seed1.tsv

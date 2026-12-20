@@ -1,0 +1,14 @@
+Yin et al.: 760452 observed pairs, 10336 cells, 1345 activity parameters x 2 cell types
+--- yin-copyfit-indep ---
+  cycle 0: loglik -3480958.200 theta 0.2165 median K 59.00 ridge +2.52e-01
+  cycle 10: loglik -3113261.227 theta 0.1158 median K 303.51 ridge +3.68e-02
+  cycle 20: loglik -3111436.740 theta 0.0788 median K 432.25 ridge +2.48e-02
+  cycle 30: loglik -3110811.130 theta 0.0600 median K 553.23 ridge +2.20e-02
+  done: 31 cycles, converged=True, loglik -3110811.130, theta 0.0600
+{'name': 'yin-copyfit-indep', 'mode': 'indep', 'max_distinct': '', 'n_cells': 10336, 'n_obs': 760452, 'loglik': np.float64(-3110811.1298), 'theta': 0.06, 'converged': np.True_, 'n_cycles': 31, 'seconds': 1455.8, 'k_mean': 5503.0367, 'k_median': 553.2332, 'k_over_distinct_median': 46.8719, 'mu_reference_HepG2': 0.0017, 'mu_reference_K562': 0.0011, 'n_cre_HepG2': 1328, 'slope_HepG2': -0.2693, 'rho_HepG2': -0.2925, 'gap_top_mid_HepG2': 0.0374, 'slope_adj_bulk_HepG2': 0.0064, 'n_cre_K562': 1282, 'slope_K562': -0.2903, 'rho_K562': -0.2796, 'gap_top_mid_K562': -0.4724, 'slope_adj_bulk_K562': -0.0865}
+--- yin-copyfit-single ---
+  cycle 0: loglik -3451376.308 theta 0.4498 median K 42.07 ridge +1.59e-01
+  cycle 10: loglik -3351213.987 theta 0.6028 median K 43.44 ridge -8.57e-06
+  done: 13 cycles, converged=True, loglik -3351213.987, theta 0.6028
+{'name': 'yin-copyfit-single', 'mode': 'single', 'max_distinct': '', 'n_cells': 10336, 'n_obs': 760452, 'loglik': np.float64(-3351213.9867), 'theta': 0.6028, 'converged': np.True_, 'n_cycles': 13, 'seconds': 129.2, 'k_mean': 856.3099, 'k_median': 43.4369, 'k_over_distinct_median': 3.8991, 'mu_reference_HepG2': 0.032, 'mu_reference_K562': 0.0203, 'n_cre_HepG2': 1328, 'slope_HepG2': 0.0897, 'rho_HepG2': 0.0587, 'gap_top_mid_HepG2': 1.4155, 'slope_adj_bulk_HepG2': 0.357, 'n_cre_K562': 1282, 'slope_K562': -0.0021, 'rho_K562': -0.0029, 'gap_top_mid_K562': 0.4959, 'slope_adj_bulk_K562': 0.1937}
+wrote /Users/mcnoon/tabula-rasa/analyses/model_fitting/copy_number/output/yin-copyfit_summary.tsv
