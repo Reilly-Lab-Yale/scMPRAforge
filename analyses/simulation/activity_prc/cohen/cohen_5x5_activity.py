@@ -15,6 +15,7 @@ Scriptified from two_thirds_inactive.ipynb. Cohen-specific notes:
 See shendure_5x5_activity.py for detailed comments on the general approach.
 """
 
+import re
 import sys
 import os
 import scMPRAforge as scm
@@ -37,8 +38,19 @@ ORTHO_DIR = DATA_ROOT / "cohen"
 ORTHO_NAME = "cohen_obsingle_nb_phantom"
 
 
+# Optional variant "cohen-repsd<sd>", e.g. cohen-repsd0.2: simulate with a
+# between-replicate activity effect of that SD (Bounds.replicate_sd). Its
+# simulations, summaries and follow-on tests carry the variant's name, so the
+# canonical runs are untouched. Variants skip fit and Wald.
+VARIANT = sys.argv[2] if len(sys.argv) > 2 else None
+_m = re.fullmatch(r"cohen-repsd(\d+(?:\.\d+)?)", VARIANT or "")
+assert VARIANT is None or _m, f"unknown variant {VARIANT}"
+REPSD = float(_m.group(1)) if _m else None
+PREFIX = f"{VARIANT}_5x5_activity" if VARIANT else "cohen_5x5_activity"
+
+
 def sim_name(gt_idx):
-    return f"cohen_5x5_activity_gt{gt_idx}"
+    return f"{PREFIX}_gt{gt_idx}"
 
 
 # ---------------------------------------------------------------------------
@@ -84,6 +96,11 @@ def phase_create(client):
     zinb_zi = scm.COHEN_OBSINGLE_ZINB_BOUNDS.zi
     bound_template.zi = zinb_zi * 0.0  # same index, zero ZI
     bound_template.rep_ids = list(zinb_zi.index)
+    if REPSD:
+        bound_template.replicate_sd = REPSD
+        bound_template.replicate_groups = None  # replicates 1 and 2 are each biological
+        print(f"{VARIANT}: replicate SD {REPSD}, groups "
+              f"{dict(bound_template.replicate_groups) if bound_template.replicate_groups is not None else 'one per rep_id'}", flush=True)
     s = bound_template.cells_per_cell_type
     s.index = [f"ct_{i}" for i in range(1, num_cell_types)] + ["reference"]
     bound_template.cells_per_cell_type = s
@@ -228,9 +245,10 @@ def phase_test(client):
         sim.add_hypothesis_set("hs_all_ct", hs_all_ct)
         sim.save()
 
-        sim.wald("hs_all_ct", cov_method="auto")
-        sim.save()
-        print(f"GT draw {gt_idx}: wald done.", flush=True)
+        if not VARIANT:
+            sim.wald("hs_all_ct", cov_method="auto")
+            sim.save()
+            print(f"GT draw {gt_idx}: wald done.", flush=True)
 
         sim.mwu("hs_all_ct")
         sim.save()
@@ -262,10 +280,10 @@ def phase_metrics(client):
         flush=True,
     )
 
-    outdir = Path(__file__).parent / "output"
-    outdir.mkdir(exist_ok=True)
-    combined.to_csv(outdir / "cohen_5x5_activity_summary.tsv", sep="\t", index=False)
-    print(f"\nSaved to {outdir / 'cohen_5x5_activity_summary.tsv'}", flush=True)
+    outdir = (Path(__file__).resolve().parents[1] / VARIANT / "output") if VARIANT else (Path(__file__).parent / "output")
+    outdir.mkdir(parents=True, exist_ok=True)
+    combined.to_csv(outdir / f"{PREFIX}_summary.tsv", sep="\t", index=False)
+    print(f"\nSaved to {outdir / f'{PREFIX}_summary.tsv'}", flush=True)
 
 
 # ---------------------------------------------------------------------------

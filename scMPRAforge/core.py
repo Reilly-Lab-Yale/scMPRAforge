@@ -1122,6 +1122,17 @@ class Bounds:
     total_uniq_mpra_bc:int=None
 
     rep_ids:list=None
+    # Between-replicate variation in activity, used by simulation only. Each
+    # non-reference CRE's mean in each (biological replicate, cell type) is
+    # multiplied by exp(replicate_sd * Z - replicate_sd**2 / 2), Z ~ N(0, 1),
+    # drawn once per (replicate, cell type, CRE); the factor has mean 1, so the
+    # ground truth is the CRE's activity averaged over replicates. The
+    # reference is left fixed, so replicate_sd is the SD of the CRE-vs-reference
+    # log fold change between replicates. replicate_groups maps rep_id to its
+    # biological replicate (lanes of one replicate share a draw); None makes
+    # every rep_id its own replicate.
+    replicate_sd:float=0.0
+    replicate_groups:pd.Series=None
     consider_missing:bool=False
     nb_only:bool=None
     n_negative_controls:int=1
@@ -8629,6 +8640,24 @@ def _simulate_transfection(experiment_bounds:Bounds,
     all_rep_cells_df=pd.concat(all_rep_cells_df)
     all_rep_cells_df["theta"]=experiment_bounds.theta
     all_rep_cells_df=all_rep_cells_df.rename({"true_mean":"mu"},axis=1)
+
+    sd = float(getattr(experiment_bounds, "replicate_sd", 0.0) or 0.0)
+    if sd > 0:
+        groups = getattr(experiment_bounds, "replicate_groups", None)
+        rep = all_rep_cells_df["rep_id"].astype(str)
+        bio = rep.map(groups.astype(str)) if groups is not None else rep
+        assert bio.notna().all(), \
+            f"replicate_groups lacks rep_ids {sorted(set(rep[bio.isna()]))}"
+        code = pd.DataFrame({"bio": bio.to_numpy(),
+                             "cell_type": all_rep_cells_df["cell_type"].astype(str).to_numpy(),
+                             "cre_id": all_rep_cells_df["cre_id"].astype(str).to_numpy()}
+                            ).groupby(["bio", "cell_type", "cre_id"], sort=True).ngroup().to_numpy()
+        factor = np.exp(sd * np.random.standard_normal(code.max() + 1) - sd ** 2 / 2)[code]
+        factor[(all_rep_cells_df["cre_id"].astype(str) == "reference").to_numpy()] = 1.0
+        n_mu = len(all_rep_cells_df)
+        all_rep_cells_df["mu"] = all_rep_cells_df["mu"].to_numpy() * factor
+        assert len(all_rep_cells_df) == n_mu and (all_rep_cells_df["mu"] >= 0).all(), \
+            "replicate effect changed the table or produced a negative mean"
     
 
     ret=all_rep_cells_df

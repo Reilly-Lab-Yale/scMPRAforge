@@ -31,6 +31,7 @@ See commit 58a65def6964cea9247c15937dd60714489f1750 and 2026-10-23/2026-01-29
 notes for further discussion on the clonotype bottleneck workaround.
 """
 
+import re
 import sys
 import os
 import scMPRAforge as scm
@@ -53,8 +54,19 @@ ORTHO_DIR = DATA_ROOT / "shendure"
 ORTHO_NAME = "shendure_obs_nb"
 
 
+# Optional variant "shendure-repsd<sd>", e.g. shendure-repsd0.2: simulate with a
+# between-replicate activity effect of that SD (Bounds.replicate_sd). Its
+# simulations, summaries and follow-on tests carry the variant's name, so the
+# canonical runs are untouched. Variants skip fit and Wald.
+VARIANT = sys.argv[2] if len(sys.argv) > 2 else None
+_m = re.fullmatch(r"shendure-repsd(\d+(?:\.\d+)?)", VARIANT or "")
+assert VARIANT is None or _m, f"unknown variant {VARIANT}"
+REPSD = float(_m.group(1)) if _m else None
+PREFIX = f"{VARIANT}_5x5_activity" if VARIANT else "shendure_5x5_activity"
+
+
 def sim_name(gt_idx):
-    return f"shendure_5x5_activity_gt{gt_idx}"
+    return f"{PREFIX}_gt{gt_idx}"
 
 
 # ---------------------------------------------------------------------------
@@ -107,6 +119,11 @@ def phase_create(client):
     zinb_zi = scm.SHENDURE_OBS_ZINB_BOUNDS.zi
     bound_template.zi = zinb_zi * 0.0  # same index, all zeros
     bound_template.rep_ids = list(zinb_zi.index)
+    if REPSD:
+        bound_template.replicate_sd = REPSD
+        bound_template.replicate_groups = pd.Series({r: re.sub(r"\d+$", "", str(r)) for r in bound_template.rep_ids})  # A1, A2 -> A
+        print(f"{VARIANT}: replicate SD {REPSD}, groups "
+              f"{dict(bound_template.replicate_groups) if bound_template.replicate_groups is not None else 'one per rep_id'}", flush=True)
     s = bound_template.cells_per_cell_type
     s.index = [f"ct_{i}" for i in range(1, num_cell_types)] + ["reference"]
     bound_template.cells_per_cell_type = s
@@ -266,9 +283,10 @@ def phase_test(client):
         sim.add_hypothesis_set("hs_all_ct", hs_all_ct)
         sim.save()
 
-        sim.wald("hs_all_ct", cov_method="auto")
-        sim.save()
-        print(f"GT draw {gt_idx}: wald done.", flush=True)
+        if not VARIANT:
+            sim.wald("hs_all_ct", cov_method="auto")
+            sim.save()
+            print(f"GT draw {gt_idx}: wald done.", flush=True)
 
         sim.mwu("hs_all_ct")
         sim.save()
@@ -301,10 +319,10 @@ def phase_metrics(client):
     )
 
     # Save combined results
-    outdir = Path(__file__).parent / "output"
-    outdir.mkdir(exist_ok=True)
-    combined.to_csv(outdir / "shendure_5x5_activity_summary.tsv", sep="\t", index=False)
-    print(f"\nSaved to {outdir / 'shendure_5x5_activity_summary.tsv'}", flush=True)
+    outdir = (Path(__file__).resolve().parents[1] / VARIANT / "output") if VARIANT else (Path(__file__).parent / "output")
+    outdir.mkdir(parents=True, exist_ok=True)
+    combined.to_csv(outdir / f"{PREFIX}_summary.tsv", sep="\t", index=False)
+    print(f"\nSaved to {outdir / f'{PREFIX}_summary.tsv'}", flush=True)
 
 
 # ---------------------------------------------------------------------------

@@ -16,6 +16,7 @@ Seelig-specific notes:
 See shendure_5x5_activity.py for detailed comments on the general approach.
 """
 
+import re
 import sys
 import os
 import scMPRAforge as scm
@@ -43,9 +44,15 @@ ORTHO_NAME = "seelig_cm_moib_nb_phantom"
 # run, so the two differ only in library, delivery and activity scale. No model
 # fit or Wald: Yin et al. carries no Wald in the benchmark.
 VARIANT = sys.argv[2] if len(sys.argv) > 2 else None
-assert VARIANT in (None, "yin-dnalib"), f"unknown variant {VARIANT}"
-PREFIX = "yin-dnalib_5x5_activity" if VARIANT else "seelig_5x5_activity"
-if VARIANT:
+# seelig-repsd<sd>: between-replicate activity effect of that SD
+# (Bounds.replicate_sd). Yin et al. has one replicate, so the effect is a
+# per-CRE deviation no test can separate from a real one.
+_m = re.fullmatch(r"seelig-repsd(\d+(?:\.\d+)?)", VARIANT or "")
+assert VARIANT in (None, "yin-dnalib") or _m, f"unknown variant {VARIANT}"
+REPSD = float(_m.group(1)) if _m else None
+DNALIB = VARIANT == "yin-dnalib"
+PREFIX = f"{VARIANT}_5x5_activity" if VARIANT else "seelig_5x5_activity"
+if DNALIB:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dnalib"))
     import yin_dnalib as ydl
 
@@ -88,7 +95,7 @@ def phase_create(client):
     num_cell_types = len(gt_cell_type["cell_type"].unique())
 
     minP = scm.SEELIG_BOUNDS.reference_activity
-    if VARIANT:
+    if DNALIB:
         scale = ydl.calibration()["activity_scale"]
         real_means = real_means * scale
         minP = minP * scale
@@ -100,6 +107,9 @@ def phase_create(client):
     zinb_zi = scm.SEELIG_CM_ZINB_BOUNDS.zi
     bound_template.zi = zinb_zi * 0.0  # same index (R1), zero ZI
     bound_template.rep_ids = list(zinb_zi.index)
+    if REPSD:
+        bound_template.replicate_sd = REPSD
+        print(f"{VARIANT}: replicate SD {REPSD}, one replicate", flush=True)
     s = bound_template.cells_per_cell_type
     # Seelig only has 2 cell types: K562 + reference
     s.index = [f"ct_{i}" for i in range(1, num_cell_types)] + ["reference"]
@@ -141,7 +151,7 @@ def phase_create(client):
         )
 
         # Seelig has a fixed-count library (5 barcodes per CRE)
-        if VARIANT:
+        if DNALIB:
             libraries = [
                 ydl.make_library(
                     final_gt["cre_id"],

@@ -42,6 +42,13 @@ DATASETS = {
 }
 
 
+# Between-replicate activity effect variants (Bounds.replicate_sd), named as
+# the 5x5 drivers name them: <dataset>-repsd<sd>.
+REPLICATE_SDS = ("0.2", "0.4")
+for _ds in ("shendure", "cohen", "seelig"):
+    for _sd in REPLICATE_SDS:
+        DATASETS[f"{_ds}-repsd{_sd}"] = {**DATASETS[_ds], "prefix": f"{_ds}-repsd{_sd}_5x5_activity"}
+
 def run_ttest(client, dataset_name, cfg):
     prefix = cfg["prefix"]
     has_reporter = cfg["has_reporter"]
