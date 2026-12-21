@@ -8208,9 +8208,13 @@ class de_novo_simulation:
         def _simulate_transcription_helper(tfection_fut,description_path,path,negative_controls,reference_cell_type,flatten,consider_missing):
 
             #load a description
+            # the description is written with its index (transfected.to_csv
+            # above); read it back as the index, or it becomes an "Unnamed: 0"
+            # column that scMPRA_data.to_parquet rejects
             description=pd.read_csv(description_path,
                                     sep="\t",
-                                    compression="gzip")
+                                    compression="gzip",
+                                    index_col=0)
 
             working=simulate_from_description(description)
             working=working.rename(columns={'zinb_sample':'mpra_umis'})
