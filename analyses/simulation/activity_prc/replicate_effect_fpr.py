@@ -47,7 +47,8 @@ def fpr_rows(client, name):
                 null = m[m["gt_null"]]
                 rows.append({"name": name, "gt_draw": gt_idx, "replicate": idx, "test": test,
                              "n_null": len(null), "n_tests": len(m),
-                             "fpr": float((null["p_value"] < ALPHA).mean())})
+                             "fpr": float((null["p_value"] < ALPHA).mean()),
+                             "tpr": float((m.loc[~m["gt_null"], "p_value"] < ALPHA).mean())})
         print(f"{name} gt{gt_idx}: {', '.join(tests)}", flush=True)
     return pd.DataFrame(rows)
 
@@ -62,4 +63,4 @@ if __name__ == "__main__":
     for name in names:
         t = fpr_rows(client, name)
         t.to_csv(OUT / f"{name}_activity_fpr.tsv", sep="\t", index=False)
-        print(t.groupby("test")["fpr"].agg(["median", "min", "max"]).round(3).to_string(), flush=True)
+        print(t.groupby("test")[["fpr", "tpr"]].agg(["median", "min", "max"]).round(3).to_string(), flush=True)

@@ -5,8 +5,8 @@ For every simulated experiment of a family (canonical, replicate SD 0, or
 <dataset>-repsd<sd>), runs scMPRAforge.replicate_tests on its counts and
 scores each test against the ground truth, as replicate_effect_fpr.py does for
 the cell-level tests: false-positive rate at raw p < ALPHA on true nulls
-(activity equal to the reference in that cell type), and AUROC with 1 - p as
-the score.
+(activity equal to the reference in that cell type), true-positive rate
+(power) at raw p < ALPHA on the rest, and AUROC with 1 - p as the score.
 
 Tests:
   pbmod         moderated paired pseudobulk over biological replicates
@@ -85,6 +85,7 @@ def score(name):
                 rows.append({"name": name, "gt_draw": gt, "replicate": idx, "test": test,
                              "n_null": int(m["null"].sum()), "n_tests": len(m),
                              "fpr": float((m.loc[m["null"], "p_value"] < ALPHA).mean()),
+                             "tpr": float((m.loc[~m["null"], "p_value"] < ALPHA).mean()),
                              "auroc": float(auroc(1 - m.p_value.to_numpy(), ~m["null"].to_numpy()))})
         print(f"{name} gt{gt} done", flush=True)
     return pd.DataFrame(rows)
@@ -97,4 +98,4 @@ if __name__ == "__main__":
     for name in names:
         t = score(name)
         t.to_csv(OUT / f"{name}_replicate_tests.tsv", sep="\t", index=False)
-        print(t.groupby("test")[["fpr", "auroc"]].median().round(3).to_string(), flush=True)
+        print(t.groupby("test")[["fpr", "tpr", "auroc"]].median().round(3).to_string(), flush=True)
