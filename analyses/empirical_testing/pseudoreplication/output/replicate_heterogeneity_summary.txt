@@ -1,0 +1,20 @@
+pairs: 1070
+
+heterogeneity between biological replicates (Cochran's Q, 2 df)
+  frac p_Q < 0.05, cell-clustered se : 0.179   (permuted labels: mean 0.037, max 0.048)
+  frac p_Q < 0.05, rows independent  : 0.180   (permuted labels: mean 0.038, max 0.048)
+  frac p_Q < 0.05, log fold change   : 0.199   (permuted labels: mean 0.063, max 0.097)
+  se inflation (random / fixed), log fold change: median 1.14, 90th pct 2.29
+  se inflation (random / fixed), cell-clustered: median 1.12, 90th pct 2.76
+  cell-clustered se / naive se (fixed): median 1.00
+
+active CREs (any cell type, BH < 0.05, up)
+  published (Lalanne et al.)         : 58
+  MWU, pooled rows (manuscript)      : 143   extra over published: 85
+  fixed     : 111   of published 58/58   of MWU 108/143   of the 85 extra 50
+  random    :  96   of published 56/58   of MWU  93/143   of the 85 extra 37
+  fixed_lfc : 141   of published 58/58   of MWU 133/143   of the 85 extra 75
+  random_lfc: 130   of published 58/58   of MWU 124/143   of the 85 extra 66
+  pbulk     :  15   of published  8/58   of MWU  12/143   of the 85 extra  4
+  MWU-called published CREs, most significant cell type, replicates up (lfc>0): 3/3 57, 2/3 0, <=1/3 0  (n=57)
+  MWU-called extra     CREs, most significant cell type, replicates up (lfc>0): 3/3 57, 2/3 10, <=1/3 3  (n=70)

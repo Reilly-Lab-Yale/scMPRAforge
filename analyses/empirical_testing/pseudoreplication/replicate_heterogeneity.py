@@ -104,17 +104,24 @@ def meta(gs, reps):
     cre["d"] = cre["mean"] - cre["mean_ref"]
     cre["v_cell"] = cre.var_cell + cre.var_cell_ref
     cre["v_naive"] = cre.var_naive + cre.var_naive_ref
+    # log fold change per replicate (delta-method variance), so a replicate-wide
+    # scale difference (depth, capture) is not counted as heterogeneity
+    pos = (cre["mean"] > 0) & (cre["mean_ref"] > 0)
+    cre["d_lr"] = np.where(pos, np.log(cre["mean"].where(pos, 1.0)) - np.log(cre["mean_ref"].where(pos, 1.0)), np.nan)
+    cre["v_lr"] = np.where(pos, cre.var_cell / cre["mean"].where(pos, 1.0) ** 2
+                           + cre.var_cell_ref / cre["mean_ref"].where(pos, 1.0) ** 2, np.nan)
     # every replicate present, and a positive variance, or the pair is dropped
     full = cre.groupby(["cell_type", "cre"], observed=True)["bio_rep"].transform("nunique") == len(reps)
-    cre = cre[full & (cre.v_cell > 0) & (cre.v_naive > 0)]
+    cre = cre[full & (cre.v_cell > 0) & (cre.v_naive > 0) & (cre.v_lr > 0)]
     full = cre.groupby(["cell_type", "cre"], observed=True)["bio_rep"].transform("nunique") == len(reps)
     cre = cre[full]
 
     rows = []
     for (ct, c), s in cre.groupby(["cell_type", "cre"], observed=True):
         rec = dict(cell_type=ct, cre=c)
-        for kind in ("cell", "naive"):
-            d, v = s.d.to_numpy(), s[f"v_{kind}"].to_numpy()
+        for kind in ("cell", "naive", "lr"):
+            d = (s.d_lr if kind == "lr" else s.d).to_numpy()
+            v = s[f"v_{kind}"].to_numpy()
             w = 1.0 / v
             fe = np.sum(w * d) / w.sum()
             q = float(np.sum(w * (d - fe) ** 2))
@@ -130,7 +137,8 @@ def meta(gs, reps):
                         f"re_{kind}": re, f"se_re_{kind}": se_re})
         # pseudobulk: Welch t on the per-replicate means
         t = stats.ttest_ind(s["mean"].to_numpy(), s["mean_ref"].to_numpy(), equal_var=False)
-        rec.update(pbulk_t=float(t.statistic), p_pbulk=float(t.pvalue),
+        rec.update(n_reps_up_lr=int((s.d_lr > 0).sum()),
+                   pbulk_t=float(t.statistic), p_pbulk=float(t.pvalue),
                    mean_d=float(s.d.mean()), rows=int(s.M.sum()), cells=int(s.C.sum()))
         rows.append(rec)
     out = pd.DataFrame(rows)
@@ -144,6 +152,8 @@ def calls(m):
     for name, p, eff in (
             ("fixed", 2 * stats.norm.sf(np.abs(m.fe_cell / m.se_fe_cell)), m.fe_cell),
             ("random", 2 * stats.norm.sf(np.abs(m.re_cell / m.se_re_cell)), m.re_cell),
+            ("fixed_lfc", 2 * stats.norm.sf(np.abs(m.fe_lr / m.se_fe_lr)), m.fe_lr),
+            ("random_lfc", 2 * stats.norm.sf(np.abs(m.re_lr / m.se_re_lr)), m.re_lr),
             ("pbulk", m.p_pbulk.to_numpy(), m.mean_d)):
         q = bh(p)
         res[name] = set(m.cre[(q < ALPHA) & (eff.to_numpy() > 0)])
@@ -188,7 +198,8 @@ def main():
             on="cell_bc", how="left", validate="m:1")
         assert len(dp) == len(d)
         mp = meta(group_stats(dp), reps)
-        perm_frac.append(((mp.p_q_cell < ALPHA).mean(), (mp.p_q_naive < ALPHA).mean()))
+        perm_frac.append(((mp.p_q_cell < ALPHA).mean(), (mp.p_q_naive < ALPHA).mean(),
+                          (mp.p_q_lr < ALPHA).mean()))
         print(f"  permutation {i + 1}/{N_PERM}: frac p_Q<0.05 cell {perm_frac[-1][0]:.3f} "
               f"naive {perm_frac[-1][1]:.3f}", flush=True)
     perm_frac = np.array(perm_frac)
@@ -208,6 +219,10 @@ def main():
         f"   (permuted labels: mean {perm_frac[:, 0].mean():.3f}, max {perm_frac[:, 0].max():.3f})",
         f"  frac p_Q < 0.05, rows independent  : {(m.p_q_naive < ALPHA).mean():.3f}"
         f"   (permuted labels: mean {perm_frac[:, 1].mean():.3f}, max {perm_frac[:, 1].max():.3f})",
+        f"  frac p_Q < 0.05, log fold change   : {(m.p_q_lr < ALPHA).mean():.3f}"
+        f"   (permuted labels: mean {perm_frac[:, 2].mean():.3f}, max {perm_frac[:, 2].max():.3f})",
+        f"  se inflation (random / fixed), log fold change: median {m.inflation_lr.median():.2f}, "
+        f"90th pct {m.inflation_lr.quantile(0.9):.2f}",
         f"  se inflation (random / fixed), cell-clustered: median {m.inflation_cell.median():.2f}, "
         f"90th pct {m.inflation_cell.quantile(0.9):.2f}",
         f"  cell-clustered se / naive se (fixed): median {(m.se_fe_cell / m.se_fe_naive).median():.2f}",
@@ -216,10 +231,24 @@ def main():
         f"  published (Lalanne et al.)         : {len(published)}",
         f"  MWU, pooled rows (manuscript)      : {len(mwu)}   extra over published: {len(extra)}",
     ]
-    for name in ("fixed", "random", "pbulk"):
+    for name in ("fixed", "random", "fixed_lfc", "random_lfc", "pbulk"):
         s = c[name]
-        lines.append(f"  {name:6s}: {len(s):3d}   of published {len(s & published):2d}/58   "
+        lines.append(f"  {name:10s}: {len(s):3d}   of published {len(s & published):2d}/58   "
                      f"of MWU {len(s & mwu):3d}/143   of the {len(extra)} extra {len(s & extra):2d}")
+    mwu_tsv = a.published.parent.parent.parent / "activity_volcano/output/shendure/shendure_activity_mwu.tsv"
+    if mwu_tsv.exists():
+        mw = pd.read_csv(mwu_tsv, sep="\t")
+        mw = mw[(mw.bh_p < ALPHA) & (mw.log2_fc > 0)]
+        best = mw.sort_values("p_value").drop_duplicates("comparison_CRE")
+        j = best.merge(m, left_on=["comparison_CRE", "comparison_cell_type"],
+                       right_on=["cre", "cell_type"], how="inner", validate="1:1")
+        for label, keep in (("published", j.comparison_CRE.isin(published)),
+                            ("extra", j.comparison_CRE.isin(extra))):
+            sub = j[keep]
+            lines.append(f"  MWU-called {label:9s} CREs, most significant cell type, replicates up "
+                         f"(lfc>0): 3/3 {int((sub.n_reps_up_lr == 3).sum())}, 2/3 "
+                         f"{int((sub.n_reps_up_lr == 2).sum())}, <=1/3 {int((sub.n_reps_up_lr <= 1).sum())}"
+                         f"  (n={len(sub)})")
     text = "\n".join(lines)
     print("\n" + text)
     (a.out / "replicate_heterogeneity_summary.txt").write_text(text + "\n")
