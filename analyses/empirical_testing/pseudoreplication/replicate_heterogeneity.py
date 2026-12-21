@@ -51,7 +51,15 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-NEG_CONTROLS = ["minP", "noP"]   # activity_volcano.py, shendure entry
+# Per dataset: negative controls (activity_volcano.py) and the biological
+# replicate of each rep_id. Lalanne et al.'s rep_ids are lanes (A1, A2 are
+# lanes of replicate A); Zhao et al.'s are the replicates themselves.
+DATASETS = {
+    "shendure": {"neg": ["minP", "noP"], "bio": lambda r: r.str.replace(r"\d+$", "", regex=True),
+                 "reps": ["2B", "A", "B"]},
+    "cohen": {"neg": ["wt_1", "wt_2"], "bio": lambda r: r.astype(str), "reps": ["1", "2"]},
+}
+NEG_CONTROLS = DATASETS["shendure"]["neg"]   # kept for importers
 ALPHA = 0.05
 MIN_ROWS = 10                    # rows per (CRE or reference, cell type, replicate)
 MIN_CELLS = 5                    # cells per same, so a clustered se exists
@@ -163,7 +171,9 @@ def calls(m):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--table", type=pathlib.Path, required=True)
-    ap.add_argument("--published", type=pathlib.Path, required=True)
+    ap.add_argument("--dataset", choices=list(DATASETS), default="shendure")
+    ap.add_argument("--published", type=pathlib.Path, default=None,
+                    help="Lalanne et al. comparison table; shendure only")
     ap.add_argument("--out", type=pathlib.Path, required=True)
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
@@ -173,11 +183,16 @@ def main():
     d = d.rename(columns={"umis_mpra_bc": "umis", "cre_id": "cre"})
     d["umis"] = pd.to_numeric(d.umis, errors="raise")
     assert d.notna().all().all(), "nulls in the count table"
-    d["bio_rep"] = d.rep_id.str.replace(r"\d+$", "", regex=True)
+    cfg = DATASETS[a.dataset]
+    d["rep_id"] = d.rep_id.astype(str)
+    d["bio_rep"] = cfg["bio"](d.rep_id)
     reps = sorted(d.bio_rep.unique())
-    assert reps == ["2B", "A", "B"], f"unexpected biological replicates: {reps}"
-    assert (d.groupby("cell_bc").bio_rep.nunique() == 1).all(), "a cell spans replicates"
-    d.loc[d.cre.isin(NEG_CONTROLS), "cre"] = "reference"
+    assert reps == cfg["reps"], f"unexpected biological replicates: {reps}"
+    # a cell barcode is only unique within a replicate (Zhao et al. reuses them)
+    d["cell_bc"] = d.rep_id + "_" + d.cell_bc.astype(str)
+    neg = cfg["neg"]
+    assert d.cre.isin(neg).any(), f"no negative-control rows ({neg})"
+    d.loc[d.cre.isin(neg), "cre"] = "reference"
     assert len(d) == n_in
     print(f"{n_in:,} rows, {d.cell_bc.nunique():,} cells, replicates {reps}, "
           f"{(d.cre != 'reference').groupby(d.cre).any().sum()} CREs", flush=True)
@@ -204,6 +219,25 @@ def main():
               f"naive {perm_frac[-1][1]:.3f}", flush=True)
     perm_frac = np.array(perm_frac)
 
+    if a.published is None:
+        z = m.fe_lr / m.se_fe_lr
+        near_null = 2 * stats.norm.sf(np.abs(z)) > 0.2
+        lines = [f"pairs: {len(m)}",
+                 f"frac p_Q < 0.05, log fold change: {(m.p_q_lr < ALPHA).mean():.3f}"
+                 f"   (permuted labels: mean {perm_frac[:, 2].mean():.3f}, max {perm_frac[:, 2].max():.3f})",
+                 f"se inflation (random / fixed), log fold change: median {m.inflation_lr.median():.2f}, "
+                 f"90th pct {m.inflation_lr.quantile(0.9):.2f}"]
+        for label, sel in (("all pairs", np.ones(len(m), bool)), ("near-null (fixed p > 0.2)", near_null),
+                           ("clearly active (fixed p < 1e-6)", 2 * stats.norm.sf(np.abs(z)) < 1e-6)):
+            t = np.sqrt(m.tau2_lr[sel])
+            lines.append(f"tau (log fold change), {label:32s} n={int(sel.sum()):4d}: median {t.median():.3f}, "
+                         f"mean {t.mean():.3f}, 75th {t.quantile(.75):.3f}, 90th {t.quantile(.9):.3f}, "
+                         f"frac 0 {(t == 0).mean():.2f}")
+        text = "\n".join(lines)
+        print("\n" + text)
+        (a.out / f"replicate_heterogeneity_{a.dataset}_summary.txt").write_text(text + "\n")
+        m.to_csv(a.out / f"replicate_heterogeneity_{a.dataset}.tsv", sep="\t", index=False)
+        return
     pub = pd.read_csv(a.published, sep="\t")
     assert pub.published_active.sum() == 58 and pub.called_here.sum() == 143, \
         f"published/MWU counts changed: {pub.published_active.sum()}, {pub.called_here.sum()}"

@@ -301,7 +301,7 @@ def phase_metrics(client):
 
     # yin-dnalib results sit beside the add-on scripts' (activity_prc/yin-dnalib/output)
     outdir = (Path(__file__).resolve().parents[1] / VARIANT / "output") if VARIANT else (Path(__file__).parent / "output")
-    outdir.mkdir(exist_ok=True)
+    outdir.mkdir(parents=True, exist_ok=True)
     combined.to_csv(outdir / f"{PREFIX}_summary.tsv", sep="\t", index=False)
     print(f"\nSaved to {outdir / f'{PREFIX}_summary.tsv'}", flush=True)
 
