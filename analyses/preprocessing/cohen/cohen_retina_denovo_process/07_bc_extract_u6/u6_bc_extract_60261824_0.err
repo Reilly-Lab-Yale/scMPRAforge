@@ -1,2 +1,0 @@
-Running "module reset". Resetting modules to system default. The following $MODULEPATH directories have been removed: None
-/apps/custom/lmod/8.7.48/init/bash: line 248: conda: command not found

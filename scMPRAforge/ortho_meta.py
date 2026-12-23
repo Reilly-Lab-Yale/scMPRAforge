@@ -9,7 +9,7 @@ choice survives only in the directory name. This module separates them.
 
 Fits write their own record through `ortho.save()`. Orthos fit before the
 sidecar existed are reconstructed from artifacts by
-`analyses/model_fitting/backfill_ortho_meta.py`, which is the only thing that
+`analyses/model_fitting/backfill_ortho_meta.py` (tag `pre-final-rerun`), which is the only thing that
 sets `backfilled`. Both go through `classify()` and `validate()` here so the
 two paths cannot drift.
 
@@ -17,7 +17,7 @@ Stdlib only, deliberately: the back-fill pass loads this module by path rather
 than importing the package, so that reading metadata does not require the
 fitting stack.
 
-Schema and rationale: analyses/model_fitting/ORTHO_METADATA.md
+Schema and rationale: analyses/model_fitting/ORTHO_METADATA.md (tag `pre-final-rerun`)
 """
 import json
 import pathlib
@@ -100,5 +100,5 @@ def load(ortho_dir, missing_ok=False):
             return None
         raise FileNotFoundError(
             f"{ortho_dir.name} has no {FILENAME}; "
-            "run analyses/model_fitting/backfill_ortho_meta.py")
+            "run analyses/model_fitting/backfill_ortho_meta.py from tag pre-final-rerun")
     return validate(json.loads(path.read_text()), ortho_dir.name)

@@ -1,7 +1,7 @@
 # scMPRAforge -- CLAUDE.md
 
-See also: `paper_plan.md` in repo root for analysis tasks, figure plan, model
-selection results, and dream/v2 feature ideas.
+The analyses, figure code and fit scripts behind the earlier draft are at tag
+`pre-final-rerun` (`git show pre-final-rerun:<path>`).
 
 ## Core lock
 
@@ -55,29 +55,15 @@ scMPRAforge is a Python package for analysis of single-cell MPRA (Massively Para
 
 ```
 scMPRAforge/
-  core.py           -- all main classes and functions (~7000 lines)
-  utils.py          -- helper functions
-  presets/           -- serialized Bounds objects
-analyses/
-  preprocessing/    -- raw data processing
-  model_fitting/    -- ortho fitting scripts, QC, bounds extraction
-    fits/           -- per-ortho fit scripts and wrappers
-    qc/             -- QC plots and summary notebook
-    bounds/         -- bounds extraction scripts and output
-  model_selection/  -- NB vs ZINB (LRT, AIC, ZI decomposition, bias-variance)
-  simulation/       -- empirically calibrated + synthetic simulations
-    activity_prc/   -- 5x5 activity PRC (per dataset)
-    activity_calibration/  -- null p-value calibration
-    activity_power/ -- power curves
-    variant_power/  -- pairwise variant effect power
-    fully_synthetic/
-  empirical_testing/ -- real-data hypothesis testing
-  supplementary/    -- coupon collector, collision rates
+  core.py             -- main classes and functions
+  utils.py            -- helper functions
+  replicate_tests.py  -- activity tests over biological replicates
+  ortho_meta.py       -- ortho_meta.json sidecar
+  presets/            -- serialized Bounds objects
+  tests/              -- package tests and fixtures
+tests/                -- format and count-column tests
+docs/                 -- package documentation
 ```
-
-## Running fits
-
-All fit scripts follow the pattern: sbatch wrapper (.sh) -> ipython script (.py) -> Dask cluster -> TensorZINB. The wrapper activates `tz` conda env and `cd`s to the script directory (never use `dirname "$0"` in sbatch scripts). Scripts are in `analyses/model_fitting/fits/`.
 
 ## After a successful fit
 
@@ -151,13 +137,6 @@ construction).
 the source of truth. Whatever has not been pulled down is simply absent, so any
 script that discovers its inputs by walking `/nfs` will quietly do less work
 rather than fail.
-
-This has already produced a wrong artifact once. `analyses/model_selection/
-cross_family_agreement.py:discover()` collects every ortho carrying both families'
-saved parameters and skips the rest with a bare `continue`. Run locally it
-regenerated the manuscript's Table S1 with **four rows missing** -- the Zhao coarse
-and consider-missing fits -- with no warning; it was caught by diffing the
-regenerated table against the committed one.
 
 So: regenerate anything that reads `/nfs` on Bouchet, not locally. If it must run
 locally, diff the output against what is committed before believing it, and prefer
