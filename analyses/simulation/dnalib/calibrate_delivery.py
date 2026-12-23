@@ -16,10 +16,12 @@ from SEELIG_BOUNDS. Three parameters, three observables from the real data:
     s      activity scale                <- mean UMIs per observed barcode
 
 The activity scale absorbs any mismatch between the ortho's per-delivery means
-(fitted under the uniform-library MOI prior) and the calibrated delivery. Each
-parameter is solved by bisection with the other two held, cycling until all
-three observables match; common random numbers keep the objective
-deterministic.
+(fitted under the uniform-library MOI prior) and the calibrated delivery. The
+three parameters are solved jointly (least squares on relative error, in log
+parameters), since each observable moves with all three; common random numbers
+keep the objective deterministic. Simulated statistics are taken over cells
+with at least one observed barcode, because only those cells appear in the
+real data.
 
 Reported for the calibrated model: the uniform occupancy estimate on simulated
 cells (the real data's reads 7.6%), the DNA-weighted estimate, and the true
@@ -34,6 +36,8 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import scipy.stats
+from scipy.optimize import least_squares
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -48,7 +52,6 @@ NEG_CONTROLS = [
 ]
 REFERENCE_CELL_TYPE = "HepG2"   # SEELIG_BOUNDS names HepG2 "reference"
 SEED = 20261219
-N_CYCLES = 8
 OUT = HERE / "output"
 
 
@@ -62,6 +65,9 @@ def real_observables():
     obs = {
         "mean_d": float(per_cell["d"].mean()),
         "sd_d": float(per_cell["d"].std()),
+        "median_d": float(per_cell["d"].median()),
+        "frac_d1": float((per_cell["d"] == 1).mean()),
+        "n_cells": int(len(per_cell)),
         "mean_umi": float(df["umis_mpra_bc"].mean()),
         "n_barcodes_observed": int(df["mpra_bc"].nunique()),
         "n_rows": n,
@@ -113,6 +119,7 @@ class Forward:
         p = np.repeat(dna["dna"].to_numpy(float) / ydl.BARCODES_PER_CRE, ydl.BARCODES_PER_CRE)
         self.p = p / p.sum()
         self.B = self.p.size
+        self.cdf = np.cumsum(self.p)
 
         # mu per (barcode, cell type); negative controls take the ortho's pooled "reference"
         lut = mu.set_index(["cre_id", "cell_type"])["mu"]
@@ -129,42 +136,55 @@ class Forward:
         self.theta = theta
 
     def run(self, moi, alpha, s, seed=SEED):
-        rng = np.random.default_rng(seed)
+        """
+        Forward simulation on a counter-based random stream: every random
+        number is a hash of (cell, delivery index, purpose, seed). Deliveries
+        per cell come from the NB inverse CDF of a fixed per-cell uniform, so
+        raising moi appends deliveries to each cell's list and leaves the
+        earlier ones (their barcodes and UMIs) unchanged. That keeps the
+        observables smooth in the parameters, which the joint solve needs.
+        """
+        n_cells = self.cell_ct.size
+        cell_ids = np.arange(n_cells)
         r = 1.0 / alpha
-        k = rng.negative_binomial(r, r / (r + moi), size=self.cell_ct.size)
-        cell = np.repeat(np.arange(self.cell_ct.size), k)
-        bc = rng.choice(self.B, size=cell.size, p=self.p)
+        k = scipy.stats.nbinom.ppf(_hash_uniform(cell_ids, 0, 1, seed), r, r / (r + moi)).astype(np.int64)
+        cell = np.repeat(cell_ids, k)
+        j = np.arange(cell.size) - np.repeat(np.cumsum(k) - k, k)      # delivery index within cell
+        bc = np.minimum(np.searchsorted(self.cdf, _hash_uniform(cell, j, 2, seed)), self.B - 1)
         m = s * self.mu[bc, self.cell_ct[cell]]
-        umi = rng.negative_binomial(self.theta, self.theta / (self.theta + m))
+        umi = scipy.stats.nbinom.ppf(_hash_uniform(cell, j, 3, seed), self.theta, self.theta / (self.theta + m))
         key = cell.astype(np.int64) * self.B + bc
         uk, inv = np.unique(key, return_inverse=True)
         summed = np.bincount(inv, weights=umi)
         seen = summed > 0
-        d = np.bincount((uk[seen] // self.B).astype(np.int64), minlength=self.cell_ct.size)
+        d_all = np.bincount((uk[seen] // self.B).astype(np.int64), minlength=n_cells)
+        observed = d_all > 0                       # only these cells exist in real data
+        d = d_all[observed]
         return {
-            "k": k, "d": d,
-            "mean_d": float(d.mean()), "sd_d": float(d.std(ddof=1)),
+            "k": k[observed], "d": d,
+            "mean_d": float(d.mean()), "sd_d": float(d.std(ddof=1)), "median_d": float(np.median(d)),
+            "mean_log_d": float(np.log(d).mean()), "frac_d1": float((d == 1).mean()),
             "mean_umi": float(summed[seen].mean()),
             "true_rate": 1.0 - uk.size / cell.size,
             "n_barcodes_observed": int(np.unique(uk[seen] % self.B).size),
-            "mean_d_by_ct": {ct: float(d[self.cell_ct == j].mean()) for j, ct in enumerate(self.cell_types)},
+            "n_cells_observed": int(observed.sum()),
+            "mean_d_by_ct": {ct: float(d_all[(self.cell_ct == jj) & observed].mean())
+                             for jj, ct in enumerate(self.cell_types)},
         }
 
 
-def bisect(f, target, lo, hi, n=30, log=True):
-    """Solve f(x) = target for f increasing on [lo, hi]."""
-    flo, fhi = f(lo), f(hi)
-    while fhi < target:
-        hi, fhi = hi * 2.0, f(hi * 2.0)
-    while flo > target:
-        lo, flo = lo / 2.0, f(lo / 2.0)
-    for _ in range(n):
-        mid = np.sqrt(lo * hi) if log else 0.5 * (lo + hi)
-        if f(mid) < target:
-            lo = mid
-        else:
-            hi = mid
-    return np.sqrt(lo * hi) if log else 0.5 * (lo + hi)
+def _hash_uniform(a, b, purpose, seed):
+    """Uniform(0, 1) per element from splitmix64 of (a, b, purpose, seed);
+    the same inputs always give the same number."""
+    with np.errstate(over="ignore"):
+        x = ((np.asarray(a, dtype=np.uint64) << np.uint64(32)) ^ np.asarray(b, dtype=np.uint64)
+             ^ np.uint64((purpose * 0x632BE59BD9B4E019 + seed) % (1 << 64)))
+        x = x + np.uint64(0x9E3779B97F4A7C15)
+        x = (x ^ (x >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
+        x = (x ^ (x >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
+        x = x ^ (x >> np.uint64(31))
+    u = (x >> np.uint64(11)).astype(np.float64) / float(1 << 53)
+    return np.clip(u, 1e-15, 1.0 - 1e-15)
 
 
 def main():
@@ -180,17 +200,24 @@ def main():
     print(f"cells {cells}; library barcodes {fw.B}; theta {theta:.3f}; "
           f"CREs missing from ortho (set to baseline): {fw.n_missing}", flush=True)
 
-    moi, alpha, s = obs["mean_d"], 2.58, 1.0     # start at the current fit
+    targets = ("mean_d", "sd_d", "mean_umi")
     log = []
-    for cycle in range(N_CYCLES):
-        s = bisect(lambda x: fw.run(moi, alpha, x)["mean_umi"], obs["mean_umi"], s / 4, s * 4)
-        moi = bisect(lambda x: fw.run(x, alpha, s)["mean_d"], obs["mean_d"], moi / 4, moi * 4)
-        alpha = bisect(lambda x: fw.run(moi, x, s)["sd_d"], obs["sd_d"], alpha / 4, alpha * 4)
-        res = fw.run(moi, alpha, s)
-        row = {"cycle": cycle, "moi": moi, "alpha": alpha, "s": s,
-               "mean_d": res["mean_d"], "sd_d": res["sd_d"], "mean_umi": res["mean_umi"]}
-        log.append(row)
-        print({k: round(v, 5) for k, v in row.items()}, flush=True)
+
+    def residuals(x):
+        moi_, alpha_, s_ = np.exp(x)
+        res_ = fw.run(moi_, alpha_, s_)
+        r = np.array([res_[t] / obs[t] - 1.0 for t in targets])
+        log.append({"eval": len(log), "moi": moi_, "alpha": alpha_, "s": s_,
+                    **{t: res_[t] for t in targets}, "max_rel_err": float(np.abs(r).max())})
+        if len(log) % 10 == 0:
+            print({k: round(float(v), 5) for k, v in log[-1].items()}, flush=True)
+        return r
+
+    x0 = np.log([obs["mean_d"], 2.58, 1.0])       # start at the current fit
+    sol = least_squares(residuals, x0, diff_step=0.02, x_scale=1.0, max_nfev=400,
+                        bounds=(np.log([1.0, 1e-2, 1e-3]), np.log([1e5, 1e3, 1e2])))
+    moi, alpha, s = np.exp(sol.x)
+    print(f"least_squares: status {sol.status} ({sol.message}), {sol.nfev} evaluations", flush=True)
 
     res = fw.run(moi, alpha, s)
     for k in ("mean_d", "sd_d", "mean_umi"):
@@ -205,6 +232,8 @@ def main():
         "real": obs,
         "sim": {
             "mean_d": res["mean_d"], "sd_d": res["sd_d"], "mean_umi": res["mean_umi"],
+            "median_d": res["median_d"], "frac_d1": res["frac_d1"],
+            "n_cells_observed": res["n_cells_observed"],
             "mean_d_by_ct": res["mean_d_by_ct"],
             "n_barcodes_observed": seen_b,
             "uniform_rate_on_observed": collision_rate(res["d"], seen_b),
