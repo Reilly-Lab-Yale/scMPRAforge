@@ -162,26 +162,25 @@ def _groups(*columns):
 
 
 def merge_umi_errors(m, umi_length):
-    """
-    Within a (cell, bc), fold a UMI into a neighbour one mismatch away that has at least 2n-1 reads, where n is its
-    own read count (the directional rule of UMI-tools).
-    """
-    key = (_groups(m["cell"], m["bc"]) << np.uint64(2 * umi_length)) | m["umi"]
-    order = np.argsort(key)
-    key, reads = key[order], m["reads"][order]
-    parent, best = np.arange(len(key)), np.zeros(len(key), np.int64)
-    for position in range(umi_length):
-        for change in (1, 2, 3):
-            other = key ^ np.uint64(change << (2 * position))
-            at = np.minimum(np.searchsorted(key, other), len(key) - 1)
-            # equal counts happen only at 1 read each; the smaller UMI wins so that no two UMIs adopt each other
-            wins = (key[at] == other) & (reads[at] >= 2 * reads - 1) & ((reads[at] > reads) | (other < key))
-            wins &= reads[at] > best
-            parent, best = np.where(wins, at, parent), np.where(wins, reads[at], best)
-    while (parent[parent] != parent).any():
-        parent = parent[parent]
-    root = order[parent]
-    return tally(m["cell"][root], m["bc"][root], m["umi"][root], reads)
+    """Merge UMIs that are sequencing errors of one another within a (cell, bc), by UMI-tools' directional method."""
+    from umi_tools.network import UMIClusterer
+    cluster = UMIClusterer(cluster_method="directional")
+    group = _groups(m["cell"], m["bc"])
+    order = np.argsort(group, kind="stable")
+    group = group[order]
+    start = np.flatnonzero(np.r_[True, group[1:] != group[:-1]])
+    end = np.r_[start[1:], len(group)]
+    umis = decode(m["umi"][order], umi_length).astype("S")
+    reads, root = m["reads"][order], np.arange(len(order))
+    several = end - start > 1
+    for a, b in zip(start[several].tolist(), end[several].tolist()):
+        names = umis[a:b].tolist()
+        at = {u: a + i for i, u in enumerate(names)}
+        for members in cluster(dict(zip(names, reads[a:b].tolist())), threshold=1):
+            for u in members[1:]:
+                root[at[u]] = at[members[0]]
+    kept = order[root]
+    return tally(m["cell"][kept], m["bc"][kept], m["umi"][kept], reads)
 
 
 def drop_minority_barcodes(m):

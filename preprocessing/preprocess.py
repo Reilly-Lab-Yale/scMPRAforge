@@ -16,11 +16,9 @@ import numpy as np
 import pandas as pd
 
 import molecules as mol
+from call_reporters import call_reporters
 from datasets import EXCLUDED_FLOWCELL, FASTQ_NUMBER, LAYOUTS, LIBRARIES
 
-# A (cell, barcode) is reporter-positive from this many reporter UMIs. Below it, mRNA is found in the same cell little
-# more often than in a random cell.
-MIN_REPORTER_UMIS = 3
 COLUMNS = ["cell_bc", "rep_id", "cre_id", "cell_type", "mpra_bc", "mpra_umis", "mpra_reads",
            "transfection_bc", "transfection_umis", "transfection_reads", "dna_reads"]
 HERE = Path(__file__).parent
@@ -167,7 +165,7 @@ def per_barcode(m, prefix):
     return m.groupby(["cell_bc", "bc"]).reads.agg(["size", "sum"]).set_axis([f"{prefix}_umis", f"{prefix}_reads"], axis=1)
 
 
-def build_table(dataset):
+def build_table(dataset, cores=1):
     ref = WORK / "reference" / dataset
     cells = pd.read_csv(ref / "cells.tsv", sep="\t")
     mrna, reporter, qc = [], [], {}
@@ -176,14 +174,18 @@ def build_table(dataset):
             continue
         lane, kind = library.rsplit("_", 1)
         m, qc[library] = load_clean(dataset, library, cells[cells.lane == lane])
-        {"mrna": mrna, "reporter": reporter}[kind].append(per_barcode(m, dict(mrna="mpra", reporter="transfection")[kind]))
+        if kind == "mrna":
+            mrna.append(per_barcode(m, "mpra"))
+        else:
+            pairs = per_barcode(m, "transfection")
+            reporter.append(pairs[call_reporters(pairs.transfection_umis, cells.cell_bc[cells.lane == lane], cores)])
+            qc[library]["pairs"] = {"any UMIs": len(pairs), "called": len(reporter[-1]),
+                                    "fewest UMIs of a called pair": int(reporter[-1].transfection_umis.min())}
     t = pd.concat(mrna).reset_index().rename(columns={"bc": "mpra_bc"})
     summary = {"dataset": dataset, "libraries": qc}
     if reporter:
         r = pd.concat(reporter).reset_index()
-        summary["reporter detections, any UMIs"] = len(r)
-        r = r[r.transfection_umis >= MIN_REPORTER_UMIS]
-        summary[f"reporter detections, >= {MIN_REPORTER_UMIS} UMIs"] = len(r)
+        summary["reporter detections"] = len(r)
 
     if dataset == "lalanne":
         # The reporter names one mRNA barcode, so a detection without mRNA is a measured zero, and mRNA without a
@@ -257,13 +259,15 @@ if __name__ == "__main__":
     a.add_argument("--sources", required=True, help="directory of the authors' released files")
     a.add_argument("--whitelist", required=True, help="10x 3M-february-2018 translation table")
     for step in ("table", "validate"):
-        sub.add_parser(step).add_argument("dataset", choices=LIBRARIES)
+        a = sub.add_parser(step)
+        a.add_argument("dataset", choices=LIBRARIES)
+        a.add_argument("--cores", type=int, default=1)
     args = p.parse_args()
     if args.step == "reference":
         write_references(args.sources, args.whitelist)
     elif args.step == "table":
         (WORK / "tables").mkdir(exist_ok=True)
-        build_table(args.dataset)
+        build_table(args.dataset, args.cores)
     elif args.step == "validate":
         validate_table(args.dataset)
     else:

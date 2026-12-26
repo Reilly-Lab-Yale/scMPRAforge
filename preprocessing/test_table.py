@@ -4,6 +4,7 @@ import pytest
 
 import molecules as mol
 import preprocess
+from call_reporters import call_reporters
 
 C1, C2 = "A" * 16, "C" * 16
 
@@ -11,6 +12,8 @@ C1, C2 = "A" * 16, "C" * 16
 @pytest.fixture
 def work(tmp_path, monkeypatch):
     monkeypatch.setattr(preprocess, "WORK", tmp_path)
+    # the mixture needs more than two cells; it has its own test
+    monkeypatch.setattr(preprocess, "call_reporters", lambda counts, *_: (counts >= 3).to_numpy())
     (tmp_path / "tables").mkdir()
 
     def write(dataset, references, libraries):
@@ -66,3 +69,13 @@ def test_yin_dna_reads(work):
         "rep1_mrna": umis(names[0], b1, 2, length=10) + umis(names[1], b2, 1, length=10),
         "dna": [("", b1, "A" * 10, 3), ("", b1, "C" * 10, 4)]})
     assert t[["cell_bc", "mpra_bc", "mpra_umis", "dna_reads"]].values.tolist() == [["x1", b1, 2, 7], ["x2", b2, 1, 0]]
+
+
+def test_reporter_calls():
+    # g1: 40 cells of background at 1 UMI and 5 real ones; g2: background only
+    n = {("g1", f"c{i}"): 1 for i in range(40)} | {("g1", f"d{i}"): 50 + i for i in range(5)} | {("g2", f"c{i}"): 1 for i in range(9)}
+    index = pd.MultiIndex.from_tuples([(c, b) for b, c in n], names=["cell_bc", "bc"])
+    counts = pd.Series(list(n.values()), index=index).sample(frac=1, random_state=0)
+    cells = [f"c{i}" for i in range(495)] + [f"d{i}" for i in range(5)]
+    called = counts[call_reporters(counts, cells, 2)]
+    assert sorted(called.index) == [(f"d{i}", "g1") for i in range(5)]
